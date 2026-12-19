@@ -12,7 +12,10 @@ common warnings
 
 library
     import:           warnings
-    exposed-modules:  Data.Matrix
+    exposed-modules:
+        Data.Color
+        Data.Image
+        Data.Matrix
     build-depends:
         vector,
         base ^>=4.20.2.0
@@ -35,6 +38,7 @@ test-suite watermark-test
     default-language: Haskell2010
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
+    other-modules:    ImageSpec
     main-is:          Main.hs
     build-depends:
         base ^>=4.20.2.0,

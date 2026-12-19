@@ -5,6 +5,7 @@ import Control.Monad (forM, forM_, unless, when)
 import qualified Data.Matrix as M
 import Data.Maybe (isNothing)
 import Data.Word (Word8)
+import qualified ImageSpec
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 
@@ -303,12 +304,13 @@ crops =
 main :: IO ()
 main = do
     args <- getArgs
-    let withoutCrops = core ++ mapping ++ geometry ++ views
+    let withoutCrops = core ++ mapping ++ geometry ++ views ++ ImageSpec.tests
     tests <- case args of
         [] -> pure (withoutCrops ++ crops)
         ["--no-crops"] -> pure withoutCrops
         ["--views"] -> pure views
-        _ -> fail "Usage: watermark-test [--no-crops | --views]"
+        ["--image"] -> pure ImageSpec.tests
+        _ -> fail "Usage: watermark-test [--no-crops | --views | --image]"
     results <- forM tests $ \(name, action) -> do
         result <- try action :: IO (Either SomeException ())
         case result of
