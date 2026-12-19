@@ -7,6 +7,7 @@ module Data.Matrix (
     toList,
     generate,
     at,
+    unsafeAt,
     mapMatrix,
     transpose,
     subMatrix,
@@ -71,11 +72,23 @@ generate r c f
         error "Data.Matrix.generate: element count exceeds Int"
     | otherwise = Matrix (rowMajorView r c) (V.generate (r * c) (f . (`divMod` c)))
 
+-- | Read a zero-based @(row, column)@, returning 'Nothing' outside the current view.
 at :: (V.Unbox a) => Matrix a -> (Int, Int) -> Maybe a
 at m p@(i, j)
     | i < 0 || j < 0 = Nothing
     | i >= rows m || j >= cols m = Nothing
     | otherwise = elements m V.!? index (view m) p
+
+{- | Read a zero-based @(row, column)@ through the current view without checking
+its logical bounds. The caller must ensure @0 <= row < rows m@ and
+@0 <= column < cols m@, including after a crop or transpose.
+
+The backing vector checks only the resulting linear index. An invalid position
+can read a different row or a hidden element, or raise an exception.
+Use 'at' when the coordinates have not been validated.
+-}
+unsafeAt :: (V.Unbox a) => Matrix a -> (Int, Int) -> a
+unsafeAt m p = (V.!) (elements m) (index (view m) p)
 
 {- | Full views (including transposes) cover the vector exactly once.
 For a crop, allocate a compact result and never evaluate hidden pixels.

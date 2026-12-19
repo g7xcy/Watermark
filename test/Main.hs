@@ -6,6 +6,7 @@ import qualified Data.Matrix as M
 import Data.Maybe (isNothing)
 import Data.Word (Word8)
 import qualified ImageSpec
+import qualified JuicyPixelsSpec
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 
@@ -165,6 +166,15 @@ views =
             checkCells (h, w) cell (M.generate h w cell)
         )
     ,
+        ( "unsafeAt / agrees with at on every valid coordinate up to 32x32"
+        , forShapes $ \h w -> do
+            let m = M.generate h w cell
+            forM_ (coords (h, w)) $ \pos -> do
+                expect (M.at m pos) (Just (M.unsafeAt m pos))
+                let (i, j) = pos
+                expect (cell pos) (M.unsafeAt (M.transpose m) (j, i))
+        )
+    ,
         ( "transpose / at exchanges coordinates"
         , forShapes $ \h w ->
             checkCells (w, h) (\(i, j) -> cell (j, i)) (M.transpose (M.generate h w cell))
@@ -228,6 +238,8 @@ crops =
                 Just s -> do
                     checkCells (3, 2) (\(i, j) -> cell (2 + j, 3 + i)) s
                     expect [204, 304, 205, 305, 206, 306] (M.toList s)
+                    forM_ (coords (3, 2)) $ \(i, j) ->
+                        expect (cell (2 + j, 3 + i)) (M.unsafeAt s (i, j))
                     expect Nothing (M.at s (0, 2))
         )
     ,
@@ -306,11 +318,12 @@ main = do
     args <- getArgs
     let withoutCrops = core ++ mapping ++ geometry ++ views ++ ImageSpec.tests
     tests <- case args of
-        [] -> pure (withoutCrops ++ crops)
+        [] -> pure (withoutCrops ++ crops ++ JuicyPixelsSpec.tests)
         ["--no-crops"] -> pure withoutCrops
         ["--views"] -> pure views
         ["--image"] -> pure ImageSpec.tests
-        _ -> fail "Usage: watermark-test [--no-crops | --views | --image]"
+        ["--codec"] -> pure JuicyPixelsSpec.tests
+        _ -> fail "Usage: watermark-test [--no-crops | --views | --image | --codec]"
     results <- forM tests $ \(name, action) -> do
         result <- try action :: IO (Either SomeException ())
         case result of

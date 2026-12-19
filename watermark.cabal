@@ -16,8 +16,10 @@ library
         Data.Color
         Data.Image
         Data.Matrix
+        IO.Codec.JuicyPixels
     build-depends:
         vector,
+        JuicyPixels,
         base ^>=4.20.2.0
     hs-source-dirs:   src
     default-language: Haskell2010
@@ -28,6 +30,7 @@ executable watermark
     build-depends:
         base ^>=4.20.2.0,
         vector,
+        JuicyPixels,
         watermark
 
     hs-source-dirs:   app
@@ -38,9 +41,12 @@ test-suite watermark-test
     default-language: Haskell2010
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
-    other-modules:    ImageSpec
+    other-modules:
+        ImageSpec
+        JuicyPixelsSpec
     main-is:          Main.hs
     build-depends:
         base ^>=4.20.2.0,
         watermark,
+        JuicyPixels,
         vector
