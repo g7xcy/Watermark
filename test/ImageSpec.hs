@@ -37,6 +37,66 @@ instance I.Plane One a where
 tests :: [(String, IO ())]
 tests =
     [
+        ( "splitChannels / RGB projections reconstruct the original pixel"
+        , do
+            let pixel n = RGB n (n + 10) (n + 20) :: RGB Int
+                fs = splitChannels pixel
+            forM_ [-2, 0, 7] $ \n -> expect (pixel n) (sequenceA fs n)
+        )
+    ,
+        ( "splitChannels / Gray accepts a non-numeric sample"
+        , expect "purple" (gray (splitChannels (Gray . reverse)) "elprup")
+        )
+    ,
+        ( "splitChannels / YCbCr keeps the chroma selectors distinct"
+        , do
+            let fs = splitChannels id
+                px = YCbCr 'Y' 'B' 'R'
+            expect px (fmap ($ px) fs)
+        )
+    ,
+        ( "mapPixel / combines RGB8 into Gray Word16 without losing precision"
+        , do
+            img <- require (I.fromChannels rgb)
+            let combine p = Gray (sum (fmap fromIntegral p) :: Word16)
+                out = I.mapPixel combine img
+            expect (2, 3) (I.height out, I.width out)
+            expect (Gray [150, 153, 156, 180, 183, 186]) (fmap M.toList (I.channels out))
+            bright <- require (I.fromChannels (RGB (plane 200) (plane 200) (plane 200)))
+            expect (Just (Gray 600)) (I.pixelAt (I.mapPixel combine bright) (0, 0))
+        )
+    ,
+        ( "mapPixel / expands Gray to three independent output channels"
+        , do
+            let img = I.generateImage 1 3 (Gray snd)
+                out = I.mapPixel (\(Gray x) -> YCbCr x (x + 10) (20 - x)) img
+            expect (YCbCr [0, 1, 2] [10, 11, 12] [20, 19, 18]) (fmap M.toList (I.channels out))
+        )
+    ,
+        ( "mapPixel / identity preserves transposed and cropped pixels"
+        , do
+            planes <- require (traverse (M.subMatrix (1, 0) (2, 2) . M.transpose) rgb)
+            img <- require (I.fromChannels planes)
+            let out = I.mapPixel id img
+            expect (2, 2) (I.height out, I.width out)
+            expect (fmap M.toList planes) (fmap M.toList (I.channels out))
+        )
+    ,
+        ( "mapPixel / reads alpha and boxed samples from a custom plane"
+        , do
+            img <- require (I.fromChannels (WithAlpha (Gray (One "abc")) (One "defgh")))
+            let convert (WithAlpha (Gray x) a) = RGB (length x) (length a) (length (x ++ a))
+            expect (Just (RGB 3 5 8)) (I.pixelAt (I.mapPixel convert img) (0, 0))
+        )
+    ,
+        ( "mapPixel / empty images preserve both dimensions without calling the mapper"
+        , forM_ [(0, 0), (0, 5), (3, 0)] $ \(h, w) -> do
+            let img = I.generateImage h w (Gray fst)
+                out = I.mapPixel (\_ -> error "mapped an empty image") img :: I.Image RGB Word8
+            expect (h, w) (I.height out, I.width out)
+            expect (RGB [] [] []) (fmap M.toList (I.channels out))
+        )
+    ,
         ( "Color / traverse preserves RGB and alpha order"
         , do
             let rgba = WithAlpha (RGB 1 2 3) 4 :: RGBA Int

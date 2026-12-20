@@ -17,9 +17,10 @@ module Data.Image (
     pixelAt,
     unsafePixelAt,
     mapImage,
+    mapPixel,
 ) where
 
-import Data.Color (RGB (..))
+import Data.Color (ColorModel, RGB (..), splitChannels)
 import Data.Foldable (toList)
 import Data.Kind (Type)
 import qualified Data.Matrix as M
@@ -105,3 +106,24 @@ This changes sample values or precision, not the color model.
 -}
 mapImage :: (Functor color, Unbox a, Unbox b) => (a -> b) -> Image color a -> Image color b
 mapImage f (ImageOf h w planes) = ImageOf h w (fmap (M.mapMatrix f) planes)
+
+{- | Transform whole pixels while preserving the logical height and width.
+Unlike 'mapImage', the mapping function can combine input channels and
+change both the colour model and the sample type.
+
+Only the output needs a 'ColorModel' instance. 'splitChannels' turns the
+transformed pixel sampler into a separate sampler for each output plane.
+This can evaluate the mapping function more than once per pixel.
+
+For every valid position @pos@:
+
+> unsafePixelAt (mapPixel f img) pos == f (unsafePixelAt img pos)
+
+For example, @mapPixel (\(RGB r g b) -> RGB b g r) img@ swaps red and blue.
+An empty image keeps both dimensions without evaluating the mapping function.
+-}
+mapPixel :: (Functor colorA, ColorModel colorB, Plane plane a, Unbox b) => (colorA a -> colorB b) -> ImageOf plane colorA a -> Image colorB b
+mapPixel f img =
+    let pixel = f . unsafePixelAt img
+        samplers = splitChannels pixel
+     in generateImage (height img) (width img) samplers
