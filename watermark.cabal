@@ -16,6 +16,7 @@ library
         Data.Color
         Data.Image
         Data.Matrix
+        Image.ColorSpace
         IO.Codec.JuicyPixels
         IO.IO
     build-depends:
@@ -43,6 +44,7 @@ test-suite watermark-test
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
     other-modules:
+        ColorSpaceSpec
         ImageSpec
         ImageIOSpec
         JuicyPixelsSpec
