@@ -17,6 +17,7 @@ library
         Data.Image
         Data.Matrix
         IO.Codec.JuicyPixels
+        IO.IO
     build-depends:
         vector,
         JuicyPixels,
@@ -43,10 +44,13 @@ test-suite watermark-test
     hs-source-dirs:   test
     other-modules:
         ImageSpec
+        ImageIOSpec
         JuicyPixelsSpec
     main-is:          Main.hs
     build-depends:
         base ^>=4.20.2.0,
         watermark,
+        directory,
+        filepath,
         JuicyPixels,
         vector

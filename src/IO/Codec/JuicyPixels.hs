@@ -1,5 +1,6 @@
 -- | Pure, lossless conversions between interleaved and planar RGB8 images.
 module IO.Codec.JuicyPixels (
+    decodeRGB8,
     fromRGB8,
     toRGB8,
 ) where
@@ -20,6 +21,14 @@ getGreen (JP.PixelRGB8 _ g _) = g
 -- | Extract the blue byte from an interleaved RGB8 pixel.
 getBlue :: JP.PixelRGB8 -> Word8
 getBlue (JP.PixelRGB8 _ _ b) = b
+
+{- | Accept only a decoded 'JP.ImageRGB8' and split its pixels into planes
+with 'fromRGB8'. All other pixel formats return 'Left', so this step never
+discards alpha, changes the colour model or reduces the sample depth.
+-}
+decodeRGB8 :: JP.DynamicImage -> Either String (Image RGB Word8)
+decodeRGB8 (JP.ImageRGB8 img) = Right (fromRGB8 img)
+decodeRGB8 _ = Left "Expected an RGB8 image"
 
 {- | Convert a well-formed JuicyPixels image. Pixel (x, y) becomes (row y, column x).
 Preserve all three channels and both dimensions, including zero extents.
