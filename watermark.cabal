@@ -14,6 +14,8 @@ library
     import:           warnings
     exposed-modules:
         Data.BlockView
+        Data.Cache.Memoizer
+        Data.Cache.Vector
         Data.Color
         Data.Image
         Data.Matrix
@@ -46,6 +48,7 @@ test-suite watermark-test
     hs-source-dirs:   test
     other-modules:
         BlockViewSpec
+        CacheSpec
         ColorSpaceSpec
         ImageSpec
         ImageIOSpec

@@ -41,12 +41,14 @@ module Data.BlockView (
     splitBlocks,
     blockAt,
     imapBlocks,
+    memoizeView,
     reassemble,
 ) where
 
 import Control.Monad (forM_)
 import Control.Monad.ST (ST, runST)
 import Data.Bifunctor (bimap)
+import Data.Cache.Memoizer (Memoizer)
 import Data.Matrix (Matrix, PixelPos (..), Shape (..), unsafeSubMatrix)
 import qualified Data.Matrix as M
 import qualified Data.Vector.Unboxed as V
@@ -187,6 +189,12 @@ blockAt (BlockView _ _ (GridShape (r, c)) _get) pos@(BlockPos (i, j))
 -- | Map with the block index, preserving the layout and demand pattern.
 imapBlocks :: (BlockPos -> a -> b) -> BlockView a -> BlockView b
 imapBlocks f v = v{get = f <*> get v}
+
+{- | Wrap the lookup function once. To share a transform, memoize after mapping.
+For a grid memoizer, use @memoizeView (gridCache (gridShape v)) v@.
+-}
+memoizeView :: Memoizer BlockPos a -> BlockView a -> BlockView a
+memoizeView memo v = v{get = memo (get v)}
 
 {- | Check every block against its expected extent, including partial edges.
 Report the first mismatch in row-major order. Reconstruct the original shape,
