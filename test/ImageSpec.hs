@@ -19,7 +19,7 @@ require :: Maybe a -> IO a
 require = maybe (fail "expected Just, got Nothing") pure
 
 plane :: Int -> M.Matrix Word8
-plane start = M.generate 2 3 (\(i, j) -> fromIntegral (start + 10 * i + j))
+plane start = M.generate 2 3 (\(M.PixelPos (i, j)) -> fromIntegral (start + 10 * i + j))
 
 rgb :: RGB (M.Matrix Word8)
 rgb = RGB (plane 0) (plane 50) (plane 100)
@@ -75,7 +75,7 @@ tests =
     ,
         ( "mapPixel / identity preserves transposed and cropped pixels"
         , do
-            planes <- require (traverse (M.subMatrix (1, 0) (2, 2) . M.transpose) rgb)
+            planes <- require (traverse (M.subMatrix (M.PixelPos (1, 0)) (M.Shape (2, 2)) . M.transpose) rgb)
             img <- require (I.fromChannels planes)
             let out = I.mapPixel id img
             expect (2, 2) (I.height out, I.width out)
@@ -110,7 +110,7 @@ tests =
             img <- require (I.fromChannels rgb)
             expect (2, 3) (I.height img, I.width img)
             expect (Just (RGB 12 62 112)) (I.pixelAt img (1, 2))
-            expect (Just 62) (M.at (green (I.channels img)) (1, 2))
+            expect (Just 62) (M.at (green (I.channels img)) (M.PixelPos (1, 2)))
         )
     ,
         ( "generateImage / RGB planes share a 2x3 shape and use (row, column)"
@@ -118,7 +118,7 @@ tests =
             let img = I.generateImage 2 3 (RGB fst snd (const 255))
                 planes = I.channels img
             expect (2, 3) (I.height img, I.width img)
-            expect (RGB (2, 3) (2, 3) (2, 3)) (fmap M.shape planes)
+            expect (RGB (M.Shape (2, 3)) (M.Shape (2, 3)) (M.Shape (2, 3))) (fmap M.shape planes)
             expect [0, 0, 0, 1, 1, 1] (M.toList (red planes))
             expect [0, 1, 2, 0, 1, 2] (M.toList (green planes))
             expect (Just (RGB 1 2 255)) (I.pixelAt img (1, 2))
@@ -154,7 +154,7 @@ tests =
             let sample _ = error "sampled an empty image" :: Word8
                 img = I.generateImage h w (Gray sample)
             expect (h, w) (I.height img, I.width img)
-            expect (Gray (h, w)) (fmap M.shape (I.channels img))
+            expect (Gray (M.Shape (h, w))) (fmap M.shape (I.channels img))
             expect (Gray []) (fmap M.toList (I.channels img))
             expect Nothing (I.pixelAt img (0, 0))
         )
@@ -170,10 +170,10 @@ tests =
     ,
         ( "unsafePixelAt / respects each channel's offset and stride"
         , do
-            let grid = M.generate 4 5 (\(i, j) -> 10 * i + j)
-            r <- require (M.subMatrix (1, 2) (2, 3) grid)
-            g <- require (M.subMatrix (0, 1) (2, 3) (M.transpose grid))
-            let b = M.generate 2 3 (\(i, j) -> 100 + 3 * i + j)
+            let grid = M.generate 4 5 (\(M.PixelPos (i, j)) -> 10 * i + j)
+            r <- require (M.subMatrix (M.PixelPos (1, 2)) (M.Shape (2, 3)) grid)
+            g <- require (M.subMatrix (M.PixelPos (0, 1)) (M.Shape (2, 3)) (M.transpose grid))
+            let b = M.generate 2 3 (\(M.PixelPos (i, j)) -> 100 + 3 * i + j)
             img <- require (I.fromRGB r g b)
             forM_ [(i, j) | i <- [0, 1], j <- [0 .. 2]] $ \(i, j) -> do
                 let px = I.unsafePixelAt img (i, j)
@@ -227,7 +227,7 @@ tests =
     ,
         ( "Image / views preserve logical pixel order across a type change"
         , do
-            cropped <- require (traverse (M.subMatrix (1, 0) (2, 2) . M.transpose) rgb)
+            cropped <- require (traverse (M.subMatrix (M.PixelPos (1, 0)) (M.Shape (2, 2)) . M.transpose) rgb)
             img <- require (I.fromChannels cropped)
             let out = I.mapImage (fromIntegral :: Word8 -> Double) img
             expect (2, 2) (I.height out, I.width out)

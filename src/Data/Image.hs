@@ -44,11 +44,11 @@ class Plane (plane :: Type -> Type) a where
 
 instance (Unbox a) => Plane M.Matrix a where
     planeShape :: (Unbox a) => M.Matrix a -> (Int, Int)
-    planeShape = M.shape
+    planeShape m = let M.Shape dims = M.shape m in dims
     sampleAt :: (Unbox a) => M.Matrix a -> (Int, Int) -> Maybe a
-    sampleAt = M.at
+    sampleAt m = M.at m . M.PixelPos
     unsafeSampleAt :: (Unbox a) => M.Matrix a -> (Int, Int) -> a
-    unsafeSampleAt = M.unsafeAt
+    unsafeSampleAt m = M.unsafeAt m . M.PixelPos
 
 {- | The constructor is private. A set of channels must be nonempty and
 equally sized, even if a dimension is zero. Subsampled chroma is excluded.
@@ -71,7 +71,9 @@ Both dimensions must be nonnegative and their product must fit in an 'Int'.
 A zero dimension preserves the other dimension and no sampler is evaluated.
 -}
 generateImage :: (Functor color, Unbox a) => Int -> Int -> color ((Int, Int) -> a) -> Image color a
-generateImage h w fs = ImageOf h w (fmap (M.generate h w) fs)
+generateImage h w fs = ImageOf h w (fmap generatePlane fs)
+  where
+    generatePlane f = M.generate h w (\(M.PixelPos pos) -> f pos)
 
 fromChannels :: (Foldable (color :: Type -> Type), Plane (plane :: Type -> Type) a) => color (plane a) -> Maybe (ImageOf plane color a)
 fromChannels planes =

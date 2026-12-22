@@ -53,9 +53,9 @@ tests =
     ,
         ( "toRGB8 / respects independent strides and offsets of all three views"
         , do
-            let grid = M.generate 4 5 (\(i, j) -> fromIntegral (10 * i + j))
-            r <- require (M.subMatrix (1, 2) (2, 3) grid)
-            g <- require (M.subMatrix (0, 1) (2, 3) (M.transpose grid))
+            let grid = M.generate 4 5 (\(M.PixelPos (i, j)) -> fromIntegral (10 * i + j))
+            r <- require (M.subMatrix (M.PixelPos (1, 2)) (M.Shape (2, 3)) grid)
+            g <- require (M.subMatrix (M.PixelPos (0, 1)) (M.Shape (2, 3)) (M.transpose grid))
             b <- require (M.fromList 2 3 [255, 128, 127, 2, 1, 0])
             img <- toRGB8 <$> require (I.fromRGB r g b)
             expect (3, 2) (JP.imageWidth img, JP.imageHeight img)

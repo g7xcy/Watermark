@@ -59,29 +59,29 @@ core =
             withMatrix h w [] $ \m -> do
                 expect (h, w) (shape m)
                 expect [] (M.toList m)
-                expect Nothing (M.at m (0, 0))
+                expect Nothing (M.at m (M.PixelPos (0, 0)))
         )
     ,
         ( "at / zero-based (row, col), including row transitions"
         , withMatrix 2 3 [1 .. 6] $ \m ->
             expect
                 (map Just [1 .. 6])
-                (map (M.at m) [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)])
+                (map (M.at m . M.PixelPos) [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)])
         )
     ,
         ( "at / invalid column cannot wrap into an adjacent row"
         , withMatrix 2 3 [1 .. 6] $ \m -> do
-            expect Nothing (M.at m (0, 3))
-            expect Nothing (M.at m (1, -1))
+            expect Nothing (M.at m (M.PixelPos (0, 3)))
+            expect Nothing (M.at m (M.PixelPos (1, -1)))
         )
     ,
         ( "at / invalid rows and extreme coordinates"
         , withMatrix 2 3 [1 .. 6] $ \m ->
-            forM_ [(-1, 0), (2, 0), (maxBound, 0), (0, minBound)] $ expect Nothing . M.at m
+            forM_ [(-1, 0), (2, 0), (maxBound, 0), (0, minBound)] $ expect Nothing . M.at m . M.PixelPos
         )
     ,
         ( "generate / non-square coordinate order"
-        , let m = M.generate 2 3 (\(r, c) -> 10 * r + c)
+        , let m = M.generate 2 3 (\(M.PixelPos (r, c)) -> 10 * r + c)
            in do
                 expect (2, 3) (shape m)
                 expect [0, 1, 2, 10, 11, 12] (M.toList m)
@@ -89,7 +89,7 @@ core =
     ,
         ( "generate / singleton, row and column shapes"
         , forM_ [(1, 1), (1, 5), (5, 1)] $ \(h, w) -> do
-            let m = M.generate h w (uncurry (+))
+            let m = M.generate h w (\(M.PixelPos (i, j)) -> i + j)
             expect (h, w) (shape m)
             expect [0 .. max h w - 1] (M.toList m)
         )
@@ -99,7 +99,7 @@ mapping :: [Test]
 mapping =
     [
         ( "mapMatrix / Word8 to Double preserves shape and values"
-        , let pixels = M.generate 2 2 (\(r, c) -> [0, 64, 128, 255 :: Word8] !! (2 * r + c))
+        , let pixels = M.generate 2 2 (\(M.PixelPos (r, c)) -> [0, 64, 128, 255 :: Word8] !! (2 * r + c))
               m = M.mapMatrix (fromIntegral :: Word8 -> Double) pixels
            in do
                 expect (2, 2) (shape m)
@@ -134,8 +134,8 @@ geometry =
     ]
 
 -- Distinct values in every cell of the grids below, independent of storage order.
-cell :: (Int, Int) -> Int
-cell (r, c) = 100 * r + c + 1
+cell :: M.PixelPos -> Int
+cell (M.PixelPos (r, c)) = 100 * r + c + 1
 
 coords :: (Int, Int) -> [(Int, Int)]
 coords (h, w) = [(i, j) | i <- [0 .. h - 1], j <- [0 .. w - 1]]
@@ -150,7 +150,7 @@ checkCells dims value m = do
     expect dims (shape m)
     forM_ (coords dims) $ \p -> do
         let wanted = Just (value p)
-            actual = M.at m p
+            actual = M.at m (M.PixelPos p)
         unless (wanted == actual) $
             fail (show dims ++ " at " ++ show p ++ ": expected " ++ show wanted ++ ", got " ++ show actual)
 
@@ -159,49 +159,49 @@ views =
     [
         ( "fromList / every coordinate on grids up to 32x32"
         , forShapes $ \h w ->
-            withMatrix h w (map cell (coords (h, w))) $
-                checkCells (h, w) cell
+            withMatrix h w (map (cell . M.PixelPos) (coords (h, w))) $
+                checkCells (h, w) (cell . M.PixelPos)
         )
     ,
         ( "generate / every coordinate on grids up to 32x32"
         , forShapes $ \h w ->
-            checkCells (h, w) cell (M.generate h w cell)
+            checkCells (h, w) (cell . M.PixelPos) (M.generate h w cell)
         )
     ,
         ( "unsafeAt / agrees with at on every valid coordinate up to 32x32"
         , forShapes $ \h w -> do
             let m = M.generate h w cell
             forM_ (coords (h, w)) $ \pos -> do
-                expect (M.at m pos) (Just (M.unsafeAt m pos))
+                expect (M.at m (M.PixelPos pos)) (Just (M.unsafeAt m (M.PixelPos pos)))
                 let (i, j) = pos
-                expect (cell pos) (M.unsafeAt (M.transpose m) (j, i))
+                expect (cell (M.PixelPos pos)) (M.unsafeAt (M.transpose m) (M.PixelPos (j, i)))
         )
     ,
         ( "transpose / at exchanges coordinates"
         , forShapes $ \h w ->
-            checkCells (w, h) (\(i, j) -> cell (j, i)) (M.transpose (M.generate h w cell))
+            checkCells (w, h) (\(i, j) -> cell (M.PixelPos (j, i))) (M.transpose (M.generate h w cell))
         )
     ,
         ( "transpose / two transposes restore every coordinate independently of toList"
         , forShapes $ \h w ->
-            checkCells (h, w) cell (M.transpose (M.transpose (M.generate h w cell)))
+            checkCells (h, w) (cell . M.PixelPos) (M.transpose (M.transpose (M.generate h w cell)))
         )
     ,
         ( "transpose / bounds follow the view, including empty shapes"
         , forShapes $ \h w -> do
             let t = M.transpose (M.generate h w cell)
             expect (w, h) (shape t)
-            forM_ [(-1, 0), (0, -1), (w, 0), (0, h), (maxBound, 0), (0, maxBound)] $ expect Nothing . M.at t
+            forM_ [(-1, 0), (0, -1), (w, 0), (0, h), (maxBound, 0), (0, maxBound)] $ expect Nothing . M.at t . M.PixelPos
             when (h == 0 || w == 0) $ do
                 expect [] (M.toList t)
-                expect Nothing (M.at t (0, 0))
+                expect Nothing (M.at t (M.PixelPos (0, 0)))
         )
     ,
         ( "toList / logical row order agrees with at after transpose"
         , withMatrix 2 3 [10, 20, 30, 40, 50, 60] $ \m -> do
             let t = M.transpose m
                 wanted = [10, 40, 20, 50, 30, 60]
-                observed = map (M.at t) (coords (3, 2))
+                observed = map (M.at t . M.PixelPos) (coords (3, 2))
             expect (map Just wanted) observed
             expect wanted (M.toList t)
         )
@@ -210,50 +210,50 @@ views =
         , forShapes $ \h w -> do
             let m = M.generate h w cell
                 f x = 3 * x - 7
-                value (i, j) = f (cell (j, i))
+                value (i, j) = f (cell (M.PixelPos (j, i)))
             checkCells (w, h) value (M.mapMatrix f (M.transpose m))
             checkCells (w, h) value (M.transpose (M.mapMatrix f m))
         )
     ,
         ( "mapMatrix / type-changing map keeps transposed pixel order"
-        , let pixels = M.generate 2 3 (\(i, j) -> fromIntegral (10 * i + j) :: Word8)
+        , let pixels = M.generate 2 3 (\(M.PixelPos (i, j)) -> fromIntegral (10 * i + j) :: Word8)
               mapped = M.mapMatrix (fromIntegral :: Word8 -> Double) (M.transpose pixels)
               wanted = [0, 10, 1, 11, 2, 12]
            in do
                 expect (3, 2) (shape mapped)
-                expect (map Just wanted) (map (M.at mapped) (coords (3, 2)))
+                expect (map Just wanted) (map (M.at mapped . M.PixelPos) (coords (3, 2)))
                 expect wanted (M.toList mapped)
         )
     ]
 
--- subMatrix (row, col) (height, width) source, with zero-based positions.
+-- subMatrix (PixelPos (row, col)) (Shape (height, width)) source, with zero-based positions.
 crops :: [Test]
 crops =
     [
         ( "subMatrix / nested crop of a transposed view"
         , let m = M.generate 5 7 cell
               nested =
-                M.subMatrix (1, 1) (5, 4) (M.transpose m)
-                    >>= M.subMatrix (2, 1) (3, 2)
+                M.subMatrix (M.PixelPos (1, 1)) (M.Shape (5, 4)) (M.transpose m)
+                    >>= M.subMatrix (M.PixelPos (2, 1)) (M.Shape (3, 2))
            in case nested of
                 Nothing -> fail "valid nested crop rejected"
                 Just s -> do
-                    checkCells (3, 2) (\(i, j) -> cell (2 + j, 3 + i)) s
+                    checkCells (3, 2) (\(i, j) -> cell (M.PixelPos (2 + j, 3 + i))) s
                     expect [204, 304, 205, 305, 206, 306] (M.toList s)
                     forM_ (coords (3, 2)) $ \(i, j) ->
-                        expect (cell (2 + j, 3 + i)) (M.unsafeAt s (i, j))
-                    expect Nothing (M.at s (0, 2))
+                        expect (cell (M.PixelPos (2 + j, 3 + i))) (M.unsafeAt s (M.PixelPos (i, j)))
+                    expect Nothing (M.at s (M.PixelPos (0, 2)))
         )
     ,
         ( "subMatrix / transpose keeps the offset and the original row stride"
         , withMatrix 4 5 [1 .. 20] $ \m ->
-            case M.subMatrix (1, 1) (2, 3) m of
+            case M.subMatrix (M.PixelPos (1, 1)) (M.Shape (2, 3)) m of
                 Nothing -> fail "valid crop rejected"
                 Just s -> do
                     let t = M.transpose s
-                    expect (3, 2) (M.shape t)
+                    expect (M.Shape (3, 2)) (M.shape t)
                     expect [7, 12, 8, 13, 9, 14] (M.toList t)
-                    expect (Just 14) (M.at t (2, 1))
+                    expect (Just 14) (M.at t (M.PixelPos (2, 1)))
         )
     ,
         ( "mapMatrix / never evaluates pixels outside the cropped view"
@@ -261,18 +261,18 @@ crops =
               convert x
                 | x `elem` [102, 103, 202, 203] = fromIntegral x :: Double
                 | otherwise = error ("mapped a hidden pixel: " ++ show x)
-           in case M.subMatrix (1, 1) (2, 2) m of
+           in case M.subMatrix (M.PixelPos (1, 1)) (M.Shape (2, 2)) m of
                 Nothing -> fail "valid crop rejected"
                 Just s -> do
                     let t = M.mapMatrix convert (M.transpose s)
-                    expect (2, 2) (M.shape t)
+                    expect (M.Shape (2, 2)) (M.shape t)
                     expect [102, 202, 103, 203] (M.toList t)
-                    expect (Just 203) (M.at t (1, 1))
+                    expect (Just 203) (M.at t (M.PixelPos (1, 1)))
         )
     ,
         ( "subMatrix / non-square interior crop skips the row padding"
         , withMatrix 4 5 [1 .. 20] $ \m ->
-            case M.subMatrix (1, 1) (2, 3) m of
+            case M.subMatrix (M.PixelPos (1, 1)) (M.Shape (2, 3)) m of
                 Nothing -> fail "valid interior crop rejected"
                 Just s -> do
                     expect (2, 3) (shape s)
@@ -281,13 +281,13 @@ crops =
     ,
         ( "subMatrix / reaches the bottom and right edges exactly"
         , withMatrix 3 4 [1 .. 12] $ \m ->
-            expect (Just [7, 8, 11, 12]) (M.toList <$> M.subMatrix (1, 2) (2, 2) m)
+            expect (Just [7, 8, 11, 12]) (M.toList <$> M.subMatrix (M.PixelPos (1, 2)) (M.Shape (2, 2)) m)
         )
     ,
         ( "subMatrix / full matrix and last pixel"
         , withMatrix 2 3 [1 .. 6] $ \m -> do
-            expect (Just [1 .. 6]) (M.toList <$> M.subMatrix (0, 0) (2, 3) m)
-            expect (Just [6]) (M.toList <$> M.subMatrix (1, 2) (1, 1) m)
+            expect (Just [1 .. 6]) (M.toList <$> M.subMatrix (M.PixelPos (0, 0)) (M.Shape (2, 3)) m)
+            expect (Just [6]) (M.toList <$> M.subMatrix (M.PixelPos (1, 2)) (M.Shape (1, 1)) m)
         )
     ,
         ( "subMatrix / refuses out-of-range rectangles"
@@ -301,13 +301,13 @@ crops =
                 , ((1, 1), (maxBound, 1))
                 ]
                 $ \(origin, size) ->
-                    unless (isNothing (M.subMatrix origin size m)) $
+                    unless (isNothing (M.subMatrix (M.PixelPos origin) (M.Shape size) m)) $
                         fail ("unexpected crop " ++ show (origin, size))
         )
     ,
         ( "subMatrix / extract an 8x8 block from a 16x16 plane"
-        , let m = M.generate 16 16 (\(r, c) -> 16 * r + c)
-           in case M.subMatrix (8, 8) (8, 8) m of
+        , let m = M.generate 16 16 (\(M.PixelPos (r, c)) -> 16 * r + c)
+           in case M.subMatrix (M.PixelPos (8, 8)) (M.Shape (8, 8)) m of
                 Nothing -> fail "valid DCT block rejected"
                 Just s -> do
                     expect (8, 8) (shape s)

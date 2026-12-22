@@ -112,8 +112,8 @@ tests =
     ,
         ( "writePngRGB8 / writes only the visible part of transposed, cropped planes"
         , withImageFile "watermark.png" $ \path -> do
-            let grid = M.generate 5 4 (\(i, j) -> 10 * j + i - 11)
-                crop = M.subMatrix (1, 1) (2, 3) . M.transpose
+            let grid = M.generate 5 4 (\(M.PixelPos (i, j)) -> 10 * j + i - 11)
+                crop = M.subMatrix (M.PixelPos (1, 1)) (M.Shape (2, 3)) . M.transpose
                 plane f = M.mapMatrix (fromIntegral . f) grid
                 planes = RGB (plane id) (plane (+ 100)) (plane (255 -))
             img <- maybe (fail "invalid crop") pure (traverse crop planes >>= I.fromChannels)
