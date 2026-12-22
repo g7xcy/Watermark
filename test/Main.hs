@@ -1,5 +1,6 @@
 module Main (main) where
 
+import qualified BlockViewSpec
 import qualified ColorSpaceSpec
 import Control.Exception (SomeException, displayException, try)
 import Control.Monad (forM, forM_, unless, when)
@@ -320,14 +321,15 @@ main = do
     args <- getArgs
     let withoutCrops = core ++ mapping ++ geometry ++ views ++ ImageSpec.tests
     tests <- case args of
-        [] -> pure (withoutCrops ++ crops ++ JuicyPixelsSpec.tests ++ ImageIOSpec.tests ++ ColorSpaceSpec.tests)
+        [] -> pure (withoutCrops ++ crops ++ JuicyPixelsSpec.tests ++ ImageIOSpec.tests ++ ColorSpaceSpec.tests ++ BlockViewSpec.tests)
         ["--no-crops"] -> pure withoutCrops
         ["--views"] -> pure views
         ["--image"] -> pure ImageSpec.tests
         ["--codec"] -> pure JuicyPixelsSpec.tests
         ["--io"] -> pure ImageIOSpec.tests
         ["--color"] -> pure ColorSpaceSpec.tests
-        _ -> fail "Usage: watermark-test [--no-crops | --views | --image | --codec | --io | --color]"
+        ["--blocks"] -> pure BlockViewSpec.tests
+        _ -> fail "Usage: watermark-test [--no-crops | --views | --image | --codec | --io | --color | --blocks]"
     results <- forM tests $ \(name, action) -> do
         result <- try action :: IO (Either SomeException ())
         case result of
