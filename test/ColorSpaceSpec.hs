@@ -80,7 +80,7 @@ tests =
         ( "mapPixel / grayscale and luma agree at every position of a 2x3 image"
         , do
             let fs = RGB (fromIntegral . fst) ((/ 2) . fromIntegral . snd) (const 0.25)
-                img = I.generateImage 2 3 fs :: I.Image RGB Double
+                img = I.generateImage 2 3 fs :: I.ImageOfMatrix RGB Double
                 ycc = I.mapPixel rgbToYCbCr img
                 mono = I.mapPixel rgbToGray img
             forM_ [(I.height ycc, I.width ycc), (I.height mono, I.width mono)] $ \dims ->

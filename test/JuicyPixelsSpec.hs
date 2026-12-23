@@ -31,10 +31,10 @@ planes =
         [100, 101, 102, 110, 111, 112]
         [255, 254, 253, 245, 244, 243]
 
-planar :: IO (I.Image RGB Word8)
+planar :: IO (I.ImageOfMatrix RGB Word8)
 planar = require (traverse (M.fromList 2 3) planes >>= I.fromChannels)
 
-checkPlanar :: I.Image RGB Word8 -> IO ()
+checkPlanar :: I.ImageOfMatrix RGB Word8 -> IO ()
 checkPlanar img = do
     expect (2, 3) (I.height img, I.width img)
     expect planes (fmap M.toList (I.channels img))

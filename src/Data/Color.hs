@@ -44,7 +44,7 @@ instance ColorModel RGB where
 
 instance ColorModel Gray where
     channelSelectors :: Gray (Gray a -> a)
-    channelSelectors = Gray gray
+    channelSelectors = Gray{gray = gray}
 
 instance ColorModel YCbCr where
     channelSelectors :: YCbCr (YCbCr a -> a)
@@ -64,32 +64,69 @@ For example, 'sequenceA' runs all three functions on the same input:
 >>> let samplers = splitChannels (\x -> RGB x (x + 10) (x + 20))
 >>> sequenceA samplers (3 :: Int)
 RGB {red = 3, green = 13, blue = 23}
+
+The same projection works on whole planes. For an RGB image backed by
+matrices, @channels@ from "Data.Image" has the following specialized type:
+
+> channels :: ImageOfMatrix RGB a -> RGB (Matrix a)
+
+The RGB instance supplies one selector per field:
+
+> channelSelectors = RGB red green blue
+
+Substituting these selectors into 'splitChannels' gives:
+
+> splitChannels channels
+>   = fmap (. channels) (RGB red green blue)
+>   = RGB (red   . channels)
+>         (green . channels)
+>         (blue  . channels)
+
+Each field now holds a function that takes a whole image and returns
+one channel matrix. No image is needed to build these functions.
+
+> splitChannels channels :: RGB (ImageOfMatrix RGB a -> Matrix a)
 -}
 splitChannels :: (ColorModel color) => (p -> color a) -> color (p -> a)
 splitChannels f = fmap (. f) channelSelectors
 
-newtype Gray (a :: Type) = Gray {gray :: a}
-    deriving (Eq, Show, Functor, Foldable, Traversable)
-
-data RGB (a :: Type) = RGB
-    { red :: a
-    , green :: a
-    , blue :: a
+-- | A single grayscale channel. Its sample type determines the representation.
+newtype Gray (a :: Type) = Gray
+    { gray :: a
+    -- ^ Intensity sample or plane.
     }
     deriving (Eq, Show, Functor, Foldable, Traversable)
 
+-- | Red, green and blue channels. Traversal visits them in that order.
+data RGB (a :: Type) = RGB
+    { red :: a
+    -- ^ Red sample or plane.
+    , green :: a
+    -- ^ Green sample or plane.
+    , blue :: a
+    -- ^ Blue sample or plane.
+    }
+    deriving (Eq, Show, Functor, Foldable, Traversable)
+
+-- | Luma followed by the blue-difference and red-difference channels.
 data YCbCr (a :: Type) = YCbCr
     { luma :: a
+    -- ^ Luma (Y').
     , chromaBlue :: a
+    -- ^ Blue-difference chroma (Cb).
     , chromaRed :: a
+    -- ^ Red-difference chroma (Cr).
     }
     deriving (Eq, Show, Functor, Foldable, Traversable)
 
 -- | Keep alpha separate from the color model. Traversal visits it last.
 data WithAlpha (color :: Type -> Type) (a :: Type) = WithAlpha
     { colorChannels :: color a
+    -- ^ Underlying color layout, in its usual channel order.
     , alpha :: a
+    -- ^ Opacity sample or plane. The layout does not prescribe premultiplication.
     }
     deriving (Eq, Show, Functor, Foldable, Traversable)
 
+-- | RGB with an additional alpha channel. Traversal order is red, green, blue, alpha.
 type RGBA = WithAlpha RGB

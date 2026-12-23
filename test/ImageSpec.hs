@@ -92,7 +92,7 @@ tests =
         ( "mapPixel / empty images preserve both dimensions without calling the mapper"
         , forM_ [(0, 0), (0, 5), (3, 0)] $ \(h, w) -> do
             let img = I.generateImage h w (Gray fst)
-                out = I.mapPixel (\_ -> error "mapped an empty image") img :: I.Image RGB Word8
+                out = I.mapPixel (\_ -> error "mapped an empty image") img :: I.ImageOfMatrix RGB Word8
             expect (h, w) (I.height out, I.width out)
             expect (RGB [] [] []) (fmap M.toList (I.channels out))
         )
@@ -144,7 +144,7 @@ tests =
         ( "generateImage / each YCbCr sampler sees the same pixel coordinates"
         , do
             let fs = YCbCr (fromIntegral . uncurry (-)) (const 0.25) (const (-0.5))
-                img = I.generateImage 3 2 fs :: I.Image YCbCr Double
+                img = I.generateImage 3 2 fs :: I.ImageOfMatrix YCbCr Double
             forM_ [(i, j) | i <- [0 .. 2], j <- [0 .. 1]] $ \pos ->
                 expect (Just (fmap ($ pos) fs)) (I.pixelAt img pos)
         )
@@ -157,6 +157,89 @@ tests =
             expect (Gray (M.Shape (h, w))) (fmap M.shape (I.channels img))
             expect (Gray []) (fmap M.toList (I.channels img))
             expect Nothing (I.pixelAt img (0, 0))
+        )
+    ,
+        ( "subImage / bottom-right crop reports the extent of every RGBA plane"
+        , do
+            let img = I.generateImage 5 7 (WithAlpha (RGB fst snd (const 80)) (uncurry (+)))
+            edge <- require (I.subImage (M.PixelPos (3, 4)) (M.Shape (2, 3)) img)
+            expect (2, 3) (I.height edge, I.width edge)
+            forM_ (I.channels edge) $ expect (M.Shape (2, 3)) . M.shape
+            expect (Just (WithAlpha (RGB 3 4 80) 7)) (I.pixelAt edge (0, 0))
+            expect (Just (WithAlpha (RGB 4 6 80) 10)) (I.pixelAt edge (1, 2))
+            expect Nothing (I.pixelAt edge (2, 0))
+            expect Nothing (I.pixelAt edge (0, 3))
+        )
+    ,
+        ( "unsafeSubImage / interior crop bounds hide adjacent source pixels"
+        , do
+            let img = I.generateImage 5 7 (Gray (\(i, j) -> 10 * i + j))
+                out = I.unsafeSubImage (M.PixelPos (1, 2)) (M.Shape (2, 3)) img
+            expect (2, 3) (I.height out, I.width out)
+            expect (Gray (M.Shape (2, 3))) (fmap M.shape (I.channels out))
+            expect (Gray [12, 13, 14, 22, 23, 24]) (fmap M.toList (I.channels out))
+            expect Nothing (I.pixelAt out (0, 3))
+            expect Nothing (I.pixelAt out (2, 0))
+        )
+    ,
+        ( "subImage and unsafeSubImage / every valid rectangle of a 3x4 RGBA image"
+        , do
+            let img = I.generateImage 3 4 (WithAlpha (RGB fst snd (uncurry (-))) (uncurry (+)))
+            forM_ [(i, j) | i <- [0 .. 2], j <- [0 .. 3]] $ \(i, j) ->
+                forM_ [(h, w) | h <- [1 .. 3 - i], w <- [1 .. 4 - j]] $ \(h, w) -> do
+                    let origin = M.PixelPos (i, j)
+                        size = M.Shape (h, w)
+                    checked <- require (I.subImage origin size img)
+                    forM_ [checked, I.unsafeSubImage origin size img] $ \out -> do
+                        expect (h, w) (I.height out, I.width out)
+                        forM_ (I.channels out) $ expect size . M.shape
+                        forM_ [(x, y) | x <- [0 .. h - 1], y <- [0 .. w - 1]] $ \(x, y) ->
+                            expect (I.pixelAt img (i + x, j + y)) (I.pixelAt out (x, y))
+        )
+    ,
+        ( "subImage / rejects invalid origins, extents and overflowing endpoints"
+        , do
+            img <- require (I.fromChannels rgb)
+            let invalid =
+                    [ ((-1, 0), (1, 1))
+                    , ((0, -1), (1, 1))
+                    , ((2, 0), (1, 1))
+                    , ((0, 3), (1, 1))
+                    , ((0, 0), (0, 1))
+                    , ((0, 0), (1, 0))
+                    , ((0, 0), (-1, 1))
+                    , ((0, 0), (1, -1))
+                    , ((1, 0), (2, 1))
+                    , ((0, 2), (1, 2))
+                    , ((1, 0), (maxBound, 1))
+                    , ((0, 1), (1, maxBound))
+                    , ((minBound, 0), (1, 1))
+                    , ((0, maxBound), (1, 1))
+                    ]
+            forM_ invalid $ \(origin, size) ->
+                unless (isNothing (I.subImage (M.PixelPos origin) (M.Shape size) img)) $
+                    fail ("unexpected crop " ++ show (origin, size))
+        )
+    ,
+        ( "subImage / no nonempty crop fits an empty image"
+        , forM_ [(0, 0), (0, 3), (2, 0)] $ \(h, w) -> do
+            let img = I.generateImage h w (Gray fst)
+            expect True (isNothing (I.subImage (M.PixelPos (0, 0)) (M.Shape (1, 1)) img))
+        )
+    ,
+        ( "subImage and unsafeSubImage / nested crops respect each plane's stride and parent bounds"
+        , do
+            let grid = M.generate 5 5 (\(M.PixelPos (i, j)) -> 10 * i + j)
+            img <- require (I.fromRGB grid (M.transpose grid) (M.mapMatrix (+ 100) grid))
+            parent <- require (I.subImage (M.PixelPos (1, 1)) (M.Shape (3, 3)) img)
+            let origin = M.PixelPos (1, 0)
+                size = M.Shape (1, 2)
+            checked <- require (I.subImage origin size parent)
+            forM_ [checked, I.unsafeSubImage origin size parent] $ \out -> do
+                expect (1, 2) (I.height out, I.width out)
+                expect (RGB [21, 22] [12, 22] [121, 122]) (fmap M.toList (I.channels out))
+            -- This rectangle fits the underlying grid but extends outside the parent.
+            expect True (isNothing (I.subImage (M.PixelPos (2, 2)) (M.Shape (2, 2)) parent))
         )
     ,
         ( "unsafeSampleAt / follows the logical coordinates of a transposed plane"
@@ -184,7 +267,7 @@ tests =
         ( "unsafePixelAt / reads all RGBA channels even at zero alpha"
         , do
             let fs = WithAlpha (RGB (const 255) (const 128) (const 7)) (fromIntegral . snd)
-                img = I.generateImage 1 2 fs :: I.Image RGBA Word8
+                img = I.generateImage 1 2 fs :: I.ImageOfMatrix RGBA Word8
             expect (WithAlpha (RGB 255 128 7) 0) (I.unsafePixelAt img (0, 0))
             expect (WithAlpha (RGB 255 128 7) 1) (I.unsafePixelAt img (0, 1))
         )

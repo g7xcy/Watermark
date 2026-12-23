@@ -14,7 +14,23 @@ type Memoizer k a = (k -> a) -> k -> a
 noCache :: Memoizer k a
 noCache = id
 
-adaptMemoizer :: (k -> Maybe i) -> (i -> k) -> Memoizer i a -> Memoizer k a
+{- | Reuse a memoizer by translating keys to cache indices. If @encode k@
+returns @Just i@, the caller must ensure @decode i == k@. This law
+only applies to keys that the encoder accepts.
+
+A rejected key goes directly to the original function. For a grid,
+reject an invalid column before flattening so that it cannot alias
+the first column of the next row.
+-}
+adaptMemoizer ::
+    -- | Encode a key, returning 'Nothing' to bypass the cache.
+    (k -> Maybe i) ->
+    -- | Recover the original key for an accepted index.
+    (i -> k) ->
+    -- | Memoization strategy for the index type.
+    Memoizer i a ->
+    -- | Memoization strategy for the original key type.
+    Memoizer k a
 adaptMemoizer encode decode memo f =
     let cached = memo (f . decode)
      in \k -> maybe (f k) cached (encode k)

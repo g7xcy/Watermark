@@ -8,6 +8,7 @@ import Control.Monad (forM, forM_, unless, when)
 import qualified Data.Matrix as M
 import Data.Maybe (isNothing)
 import Data.Word (Word8)
+import qualified ImageBlockSpec
 import qualified ImageIOSpec
 import qualified ImageSpec
 import qualified JuicyPixelsSpec
@@ -321,15 +322,16 @@ main :: IO ()
 main = do
     args <- getArgs
     let withoutCrops = core ++ mapping ++ geometry ++ views ++ ImageSpec.tests
+        blocks = BlockViewSpec.tests ++ ImageBlockSpec.tests
     tests <- case args of
-        [] -> pure (withoutCrops ++ crops ++ JuicyPixelsSpec.tests ++ ImageIOSpec.tests ++ ColorSpaceSpec.tests ++ BlockViewSpec.tests ++ CacheSpec.tests)
+        [] -> pure (withoutCrops ++ crops ++ JuicyPixelsSpec.tests ++ ImageIOSpec.tests ++ ColorSpaceSpec.tests ++ blocks ++ CacheSpec.tests)
         ["--no-crops"] -> pure withoutCrops
         ["--views"] -> pure views
         ["--image"] -> pure ImageSpec.tests
         ["--codec"] -> pure JuicyPixelsSpec.tests
         ["--io"] -> pure ImageIOSpec.tests
         ["--color"] -> pure ColorSpaceSpec.tests
-        ["--blocks"] -> pure BlockViewSpec.tests
+        ["--blocks"] -> pure blocks
         ["--cache"] -> pure CacheSpec.tests
         _ -> fail "Usage: watermark-test [--no-crops | --views | --image | --codec | --io | --color | --blocks | --cache]"
     results <- forM tests $ \(name, action) -> do

@@ -1,3 +1,9 @@
+{- | Rectangular views over unboxed vectors. All coordinates are zero-based
+and relative to the current view. Dimensions use @(height, width)@.
+
+'transpose' and 'subMatrix' share the original vector. A small crop can
+therefore keep the entire source allocation alive.
+-}
 module Data.Matrix (
     Matrix,
     Shape (..),
@@ -33,18 +39,28 @@ Keep this private so only compatible views and vectors can be paired.
 -}
 data MatrixView = MatrixView
     { viewRows :: !Int
+    -- ^ Height of the visible rectangle.
     , viewCols :: !Int
+    -- ^ Width of the visible rectangle.
     , index :: (Int, Int) -> Int
+    -- ^ Translate an in-bounds local coordinate to a backing-vector index.
     }
 
+{- | A logical rectangle of elements of type @a@. Use 'at' for checked
+access and 'toList' to enumerate the visible elements in row-major order.
+-}
 data Matrix a = Matrix
     { view :: !MatrixView
+    -- ^ Logical bounds and coordinate mapping.
     , elements :: !(V.Vector a)
+    -- ^ Backing storage, which may contain elements outside the view.
     }
 
+-- | Map each complete row to consecutive indices, starting at zero.
 rowMajorView :: Int -> Int -> MatrixView
 rowMajorView r c = MatrixView r c (\(i, j) -> i * c + j)
 
+-- | Swap the two logical axes before applying the existing index mapping.
 transposeView :: MatrixView -> MatrixView
 transposeView (MatrixView r c ix) = MatrixView c r (ix . swap)
 
@@ -56,6 +72,7 @@ unsafeCropView (PixelPos (i, j)) (Shape (h, w)) (MatrixView _ _ ix) =
     let offset (x, y) = (i + x, j + y)
      in MatrixView h w (ix . offset)
 
+-- | Validate a nonempty rectangle against the current logical bounds before shifting its origin.
 cropView :: PixelPos -> Shape -> MatrixView -> Maybe MatrixView
 cropView origin@(PixelPos (i, j)) size@(Shape (h, w)) v@(MatrixView r c _)
     | i < 0 || j < 0 = Nothing
@@ -64,20 +81,50 @@ cropView origin@(PixelPos (i, j)) size@(Shape (h, w)) v@(MatrixView r c _)
     | h > r - i || w > c - j = Nothing
     | otherwise = Just (unsafeCropView origin size v)
 
+-- | Logical row and column counts, respectively. Either count may be zero.
 rows, cols :: Matrix a -> Int
 rows = viewRows . view
 cols = viewCols . view
 
+-- | Return @Shape (rows m, cols m)@, preserving both dimensions of an empty view.
 shape :: Matrix a -> Shape
 shape m = Shape (rows m, cols m)
 
-fromVector :: (V.Unbox a) => Int -> Int -> V.Vector a -> Maybe (Matrix a)
+{- | Interpret an unboxed vector in row-major order and reuse its storage.
+The element count is checked using 'Integer' so the product cannot wrap.
+-}
+fromVector ::
+    (V.Unbox a) =>
+    -- | Number of rows.
+    Int ->
+    -- | Number of columns.
+    Int ->
+    -- | Elements in row-major order.
+    V.Vector a ->
+    -- | A matrix, or 'Nothing' for a negative dimension or an incorrect length.
+    Maybe (Matrix a)
 fromVector r c v
     | r < 0 || c < 0 = Nothing
     | toInteger (V.length v) /= toInteger r * toInteger c = Nothing
     | otherwise = Just (Matrix (rowMajorView r c) v)
 
-fromList :: (V.Unbox a) => Int -> Int -> [a] -> Maybe (Matrix a)
+{- | Pack a finite list into a row-major matrix. Return 'Nothing' if either
+dimension is negative or the list length differs from the requested area.
+An empty list is valid whenever at least one dimension is zero.
+
+>>> fmap toList (fromList 2 2 [1, 2, 3, 4 :: Int])
+Just [1,2,3,4]
+-}
+fromList ::
+    (V.Unbox a) =>
+    -- | Number of rows.
+    Int ->
+    -- | Number of columns.
+    Int ->
+    -- | Finite list, with the first row first.
+    [a] ->
+    -- | A matrix with exactly the requested shape on success.
+    Maybe (Matrix a)
 fromList r c xs
     | r < 0 || c < 0 = Nothing
     | toInteger (length xs) /= toInteger r * toInteger c = Nothing
@@ -88,8 +135,19 @@ toList :: (V.Unbox a) => Matrix a -> [a]
 toList (Matrix (MatrixView r c ix) xs) =
     [xs V.! ix (i, j) | i <- [0 .. r - 1], j <- [0 .. c - 1]]
 
--- | Dimensions must be nonnegative and the element count must fit in Int.
-generate :: (V.Unbox a) => Int -> Int -> (PixelPos -> a) -> Matrix a
+{- | Generate elements in row-major order. A negative dimension or an area
+that exceeds 'Int' raises an error. Empty shapes never demand the sampler.
+-}
+generate ::
+    (V.Unbox a) =>
+    -- | Number of rows.
+    Int ->
+    -- | Number of columns.
+    Int ->
+    -- | Compute one element at a zero-based pixel position.
+    (PixelPos -> a) ->
+    -- | A matrix of the requested dimensions.
+    Matrix a
 generate r c f
     | r < 0 || c < 0 = error "Data.Matrix.generate: negative dimension"
     | toInteger r * toInteger c > toInteger (maxBound :: Int) =
@@ -122,12 +180,24 @@ mapMatrix f (Matrix v@(MatrixView r c ix) xs)
     | r * c == V.length xs = Matrix v (V.map f xs)
     | otherwise = generate r c (\(PixelPos p) -> f (xs V.! ix p))
 
--- | Both geometric operations share the original vector.
+{- | Swap rows and columns without moving elements. Position @(i, j)@
+in the result reads position @(j, i)@ in the source.
+-}
 transpose :: Matrix a -> Matrix a
 transpose (Matrix v xs) = Matrix (transposeView v) xs
 
--- | Crop by zero-based origin and positive (height, width).
-subMatrix :: PixelPos -> Shape -> Matrix a -> Maybe (Matrix a)
+{- | Share the source vector and make the requested origin local @(0, 0)@.
+A rectangle may end exactly at the bottom or right edge.
+-}
+subMatrix ::
+    -- | Zero-based top-left position relative to the current view.
+    PixelPos ->
+    -- | Positive (height, width) of the crop.
+    Shape ->
+    -- | Source matrix, possibly cropped or transposed.
+    Matrix a ->
+    -- | A view, or 'Nothing' for an empty or out-of-bounds rectangle.
+    Maybe (Matrix a)
 subMatrix origin size (Matrix v xs) = do
     cropped <- cropView origin size v
     pure (Matrix cropped xs)

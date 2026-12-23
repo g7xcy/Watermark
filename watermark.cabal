@@ -19,6 +19,7 @@ library
         Data.Color
         Data.Image
         Data.Matrix
+        Image.Block
         Image.ColorSpace
         IO.Codec.JuicyPixels
         IO.IO
@@ -49,6 +50,7 @@ test-suite watermark-test
     other-modules:
         BlockViewSpec
         CacheSpec
+        ImageBlockSpec
         ColorSpaceSpec
         ImageSpec
         ImageIOSpec

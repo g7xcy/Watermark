@@ -65,10 +65,6 @@ In the example, @(0, 1)@ selects B, whose pixel origin is @(0, 4)@.
 newtype BlockPos = BlockPos (Int, Int)
     deriving (Eq, Ord, Show)
 
--- | Zero-based (row, column) within the source matrix, measured in pixels.
-
--- | Actual (height, width) in pixels, for a source or an individual block.
-
 -- | Number of block rows and columns, counting partial blocks.
 newtype GridShape = GridShape (Int, Int)
     deriving (Eq, Show)
@@ -77,18 +73,23 @@ newtype GridShape = GridShape (Int, Int)
 data BlockSize = BlockSize !Int !Int
     deriving (Eq, Show)
 
--- | Invalid layout inputs or an inconsistent block during reassembly.
+-- | Invalid grid dimensions, block extents or output channel layout.
 data BlockError
-    = InvalidBlockSize BlockSize
-    | InvalidShape Shape
-    | SizeOverflow
+    = -- | The requested block height or width is nonpositive.
+      InvalidBlockSize BlockSize
+    | -- | The source has a negative dimension or cannot describe the result buffer.
+      InvalidShape Shape
+    | -- | The number of source pixels exceeds the range of 'Int'.
+      SizeOverflow
     | -- | Grid position, expected extent and actual extent.
       InvalidBlockShape BlockPos Shape Shape
+    | -- | The reconstructed planes cannot form a nonempty layout of equal shapes.
+      InvalidChannelLayout
     deriving (Eq, Show)
 
 {- | A coordinate function and its layout. Mapping changes the values only.
 The grid describes where blocks lie. Its lookup function supplies the value
-at each 'BlockPos', which can be a matrix, an image or a computed statistic.
+at each t'BlockPos', which can be a matrix, an image or a computed statistic.
 Use 'blockAt' for bounds-checked access.
 -}
 data BlockView a = BlockView
@@ -132,17 +133,30 @@ blockRegion (BlockSize h w) (Shape (r, c)) (BlockPos (i, j)) =
         actualShape = zipWithPair min (h, w) (r - originR, c - originC)
      in (PixelPos originPos, Shape actualShape)
 
-{- | Build a view from a nominal block size and source shape. The callback
-receives a pixel origin and the actual extent, both in source coordinates.
-For block D above, the view translates grid position @(1, 1)@ into the
-callback application @f (PixelPos (3, 4)) (Shape (2, 3))@.
+{- | Build a grid of non-overlapping blocks. Construction and metadata
+access leave the block values unevaluated. If either source dimension
+is zero, the grid has no valid positions.
 
-Reject nonpositive block sizes, negative source dimensions and source areas
-that overflow Int. Neither construction nor metadata access demands a block.
-For every valid grid position the callback receives a nonempty rectangle
-inside the source. If either source dimension is zero, no position is valid.
+For a 5×7 image split into 3×4 blocks, looking up the bottom-right block
+at @BlockPos (1, 1)@ supplies these arguments to the callback:
+
+> f (PixelPos (3, 4)) (Shape (2, 3))
 -}
-generateBlocks :: BlockSize -> Shape -> (PixelPos -> Shape -> a) -> Either BlockError (BlockView a)
+generateBlocks ::
+    {- | Nominal block size in pixels, e.g. @BlockSize 3 4@ for 3 rows
+    and 4 columns. Both dimensions must be positive.
+    -}
+    BlockSize ->
+    -- | Full source dimensions in pixels, e.g. @Shape (height img, width img)@.
+    Shape ->
+    {- | Build one value with @f origin extent@. The t'PixelPos' is the
+    zero-based top-left (row, column) in the source. The t'Shape' is the
+    actual (height, width), clipped at the bottom and right edges.
+    -}
+    (PixelPos -> Shape -> a) ->
+    {- | A view of the generated values, or an error for a nonpositive
+    block size, a negative source dimension or an area that overflows 'Int'.
+    -} Either BlockError (BlockView a)
 generateBlocks blockShape@(BlockSize h w) sourceShape@(Shape (r, c)) f
     | h <= 0 || w <= 0 = Left (InvalidBlockSize blockShape)
     | r < 0 || c < 0 = Left (InvalidShape sourceShape)
@@ -186,12 +200,16 @@ blockAt (BlockView _ _ (GridShape (r, c)) _get) pos@(BlockPos (i, j))
     | i >= r || j >= c = Nothing
     | otherwise = Just (_get pos)
 
--- | Map with the block index, preserving the layout and demand pattern.
+{- | Map lazily with a zero-based grid position. The callback sees a block
+index such as @(1, 1)@ even if its first pixel is at @(3, 4)@.
+-}
 imapBlocks :: (BlockPos -> a -> b) -> BlockView a -> BlockView b
 imapBlocks f v = v{get = f <*> get v}
 
 {- | Wrap the lookup function once. To share a transform, memoize after mapping.
 For a grid memoizer, use @memoizeView (gridCache (gridShape v)) v@.
+Reuse the returned view across lookups. Mapping after memoization
+shares the input blocks but may repeat the transformation.
 -}
 memoizeView :: Memoizer BlockPos a -> BlockView a -> BlockView a
 memoizeView memo v = v{get = memo (get v)}
@@ -231,7 +249,19 @@ validateBlock view pos =
             else Right (pixelPos, block)
 
 -- | Copy a validated block at its pixel origin using the destination row stride.
-writeBlock :: forall a s. (MV.Unbox a) => MV.MVector s a -> Int -> PixelPos -> Matrix a -> ST s ()
+writeBlock ::
+    forall a s.
+    (MV.Unbox a) =>
+    -- | Destination buffer for the full matrix.
+    MV.MVector s a ->
+    -- | Number of columns in the destination, used as the row stride.
+    Int ->
+    -- | Top-left destination pixel.
+    PixelPos ->
+    -- | Block already checked against its expected extent.
+    Matrix a ->
+    -- | Write all visible elements into the destination rectangle.
+    ST s ()
 writeBlock v originCols (PixelPos (blockI, blockJ)) subMatrix =
     let getIndex :: (Int, Int) -> Int
         getIndex (x, y) = (blockI + x) * originCols + (blockJ + y)

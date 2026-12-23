@@ -7,7 +7,7 @@ module IO.Codec.JuicyPixels (
 
 import qualified Codec.Picture as JP
 import Data.Color (RGB (RGB))
-import Data.Image (Image, generateImage, height, unsafePixelAt, width)
+import Data.Image (ImageOfMatrix, generateImage, height, unsafePixelAt, width)
 import Data.Word (Word8)
 
 -- | Extract the red byte from an interleaved RGB8 pixel.
@@ -26,14 +26,14 @@ getBlue (JP.PixelRGB8 _ _ b) = b
 with 'fromRGB8'. All other pixel formats return 'Left', so this step never
 discards alpha, changes the colour model or reduces the sample depth.
 -}
-decodeRGB8 :: JP.DynamicImage -> Either String (Image RGB Word8)
+decodeRGB8 :: JP.DynamicImage -> Either String (ImageOfMatrix RGB Word8)
 decodeRGB8 (JP.ImageRGB8 img) = Right (fromRGB8 img)
 decodeRGB8 _ = Left "Expected an RGB8 image"
 
 {- | Convert a well-formed JuicyPixels image. Pixel (x, y) becomes (row y, column x).
 Preserve all three channels and both dimensions, including zero extents.
 -}
-fromRGB8 :: JP.Image JP.PixelRGB8 -> Image RGB Word8
+fromRGB8 :: JP.Image JP.PixelRGB8 -> ImageOfMatrix RGB Word8
 fromRGB8 img@(JP.Image _width _height _) =
     let at = uncurry $ flip $ JP.pixelAt img
      in generateImage _height _width $ fmap (. at) (RGB getRed getGreen getBlue)
@@ -43,7 +43,7 @@ JuicyPixels requests only in-bounds @(x, y)@ positions. Swapping them to
 @(row, column)@ gives valid coordinates for 'unsafePixelAt' on every plane.
 The result has the same width and height as the input.
 -}
-toRGB8 :: Image RGB Word8 -> JP.Image JP.PixelRGB8
+toRGB8 :: ImageOfMatrix RGB Word8 -> JP.Image JP.PixelRGB8
 toRGB8 img =
     let
         rgbToRgb8 :: RGB Word8 -> JP.PixelRGB8
