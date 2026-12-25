@@ -1,4 +1,4 @@
-module ImageIOSpec (tests) where
+module ImageIOSpec (tests, withImageFile) where
 
 import qualified Codec.Picture as JP
 import Control.Exception (bracket, finally)

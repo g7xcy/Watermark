@@ -38,6 +38,22 @@ class (Functor color) => ColorModel color where
     -- | The channel layout itself, with each sample replaced by its projection.
     channelSelectors :: color (color a -> a)
 
+{- | Each selector takes a whole RGB pixel and returns one sample.
+
+> red   :: RGB a -> a
+> green :: RGB a -> a
+> blue  :: RGB a -> a
+> RGB   :: b -> b -> b -> RGB b
+
+Passing 'red' as the first argument to the 'RGB' constructor fixes
+@b@ to @RGB a -> a@. Both remaining arguments must have that same
+type. Function application associates to the left, so we can read
+@RGB red green blue@ one application at a time.
+
+>   (RGB red)              :: (RGB a -> a) -> (RGB a -> a) -> RGB (RGB a -> a)
+>  ((RGB red) green)       :: (RGB a -> a) -> RGB (RGB a -> a)
+> (((RGB red) green) blue) :: RGB (RGB a -> a)
+-}
 instance ColorModel RGB where
     channelSelectors :: RGB (RGB a -> a)
     channelSelectors = RGB red green blue
@@ -50,9 +66,16 @@ instance ColorModel YCbCr where
     channelSelectors :: YCbCr (YCbCr a -> a)
     channelSelectors = YCbCr luma chromaBlue chromaRed
 
-{- | Turn a pixel sampler into one sampler per output channel. Each
-projection is composed with the same function, so the sampling position
-@p@ can be a coordinate, an index, or any other input type.
+{- | Preserve every selector of the underlying color layout and select alpha
+last. The reconstruction law must also hold for nonnumeric samples.
+-}
+instance (ColorModel color) => ColorModel (WithAlpha color) where
+    channelSelectors :: WithAlpha color (WithAlpha color a -> a)
+    channelSelectors = WithAlpha (splitChannels colorChannels) alpha
+
+{- | Turn a function that produces a color into one function per channel.
+Each function applies its projection to the result of @getColor@.
+The @source@ can be a coordinate, an index, a pixel or a whole image.
 
 For @f :: p -> RGB a@ the result is @RGB (red . f) (green . f) (blue . f)@.
 Sampling every channel at the same position recovers the original pixel:
@@ -87,8 +110,8 @@ one channel matrix. No image is needed to build these functions.
 
 > splitChannels channels :: RGB (ImageOfMatrix RGB a -> Matrix a)
 -}
-splitChannels :: (ColorModel color) => (p -> color a) -> color (p -> a)
-splitChannels f = fmap (. f) channelSelectors
+splitChannels :: (ColorModel color) => (source -> color channel) -> color (source -> channel)
+splitChannels getColor = fmap (. getColor) channelSelectors
 
 -- | A single grayscale channel. Its sample type determines the representation.
 newtype Gray (a :: Type) = Gray

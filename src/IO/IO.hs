@@ -1,14 +1,16 @@
--- | File I/O for RGB8 images. Pure layout conversions live in "IO.Codec.JuicyPixels".
+-- | File I/O for RGB8 and RGBA8 images. Pure layout conversions live in "IO.Codec.JuicyPixels".
 module IO.IO (
     readRGB8,
     writePngRGB8,
+    readRGBA8,
+    writePngRGBA8,
 ) where
 
 import qualified Codec.Picture as JP
-import Data.Color (RGB)
+import Data.Color (RGB, RGBA)
 import Data.Image (ImageOfMatrix, height, width)
 import Data.Word (Word8)
-import IO.Codec.JuicyPixels (decodeRGB8, toRGB8)
+import IO.Codec.JuicyPixels (decodeRGB8, decodeRGBA8, toRGB8, toRGBA8)
 
 {- | Read an image by file content and accept only RGB8 pixels.
 File and decoding errors reported by JuicyPixels pass through as 'Left'.
@@ -34,3 +36,21 @@ writePngRGB8 :: FilePath -> ImageOfMatrix RGB Word8 -> IO ()
 writePngRGB8 file img
     | height img == 0 || width img == 0 = ioError (userError "Cannot write an empty PNG image")
     | otherwise = JP.savePngImage file (JP.ImageRGB8 . toRGB8 $ img)
+
+{- | Read an RGBA8 image by content. Missing files, malformed data and
+unsupported pixel formats must produce 'Left' with a nonempty message.
+Like 'decodeRGBA8', this preserves RGB even at zero alpha.
+-}
+readRGBA8 :: FilePath -> IO (Either String (ImageOfMatrix RGBA Word8))
+readRGBA8 = fmap (>>= decodeRGBA8) . JP.readImage
+
+{- | Write the logical image as an 8-bit RGBA PNG. Reject an empty axis
+with an I/O error before touching the destination. A successful write
+may replace an existing file. A write failure can leave a partial file.
+Reading the PNG back with 'readRGBA8' recovers the dimensions and all
+four channels, including RGB at zero alpha. Metadata is not preserved.
+-}
+writePngRGBA8 :: FilePath -> ImageOfMatrix RGBA Word8 -> IO ()
+writePngRGBA8 file img
+    | height img == 0 || width img == 0 = ioError (userError "Cannot write an empty PNG image")
+    | otherwise = JP.savePngImage file (JP.ImageRGBA8 . toRGBA8 $ img)

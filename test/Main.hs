@@ -1,5 +1,6 @@
 module Main (main) where
 
+import qualified AlphaSpec
 import qualified BlockViewSpec
 import qualified CacheSpec
 import qualified ColorSpaceSpec
@@ -12,6 +13,7 @@ import qualified ImageBlockSpec
 import qualified ImageIOSpec
 import qualified ImageSpec
 import qualified JuicyPixelsSpec
+import qualified RGBASpec
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 
@@ -323,8 +325,18 @@ main = do
     args <- getArgs
     let withoutCrops = core ++ mapping ++ geometry ++ views ++ ImageSpec.tests
         blocks = BlockViewSpec.tests ++ ImageBlockSpec.tests
+        baseline = withoutCrops ++ crops ++ JuicyPixelsSpec.tests ++ ImageIOSpec.tests ++ ColorSpaceSpec.tests ++ blocks ++ CacheSpec.tests
+        exercises =
+            [ ("--alpha", AlphaSpec.tests)
+            , ("--rgba-codec", RGBASpec.codecTests)
+            , ("--rgba-io", RGBASpec.ioTests)
+            ]
+        next = concatMap snd exercises
     tests <- case args of
-        [] -> pure (withoutCrops ++ crops ++ JuicyPixelsSpec.tests ++ ImageIOSpec.tests ++ ColorSpaceSpec.tests ++ blocks ++ CacheSpec.tests)
+        [] -> pure (baseline ++ next)
+        ["--baseline"] -> pure baseline
+        ["--next"] -> pure next
+        [flag] | Just group <- lookup flag exercises -> pure group
         ["--no-crops"] -> pure withoutCrops
         ["--views"] -> pure views
         ["--image"] -> pure ImageSpec.tests
@@ -333,7 +345,7 @@ main = do
         ["--color"] -> pure ColorSpaceSpec.tests
         ["--blocks"] -> pure blocks
         ["--cache"] -> pure CacheSpec.tests
-        _ -> fail "Usage: watermark-test [--no-crops | --views | --image | --codec | --io | --color | --blocks | --cache]"
+        _ -> fail ("Choose one of --no-crops --views --image --codec --io --color --blocks --cache --baseline --next " ++ unwords (map fst exercises))
     results <- forM tests $ \(name, action) -> do
         result <- try action :: IO (Either SomeException ())
         case result of

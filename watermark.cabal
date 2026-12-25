@@ -48,7 +48,9 @@ test-suite watermark-test
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
     other-modules:
+        AlphaSpec
         BlockViewSpec
+        RGBASpec
         CacheSpec
         ImageBlockSpec
         ColorSpaceSpec
