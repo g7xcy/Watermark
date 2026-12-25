@@ -13,6 +13,7 @@ import qualified ImageBlockSpec
 import qualified ImageIOSpec
 import qualified ImageSpec
 import qualified JuicyPixelsSpec
+import qualified QuantizationSpec
 import qualified RGBASpec
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
@@ -330,6 +331,7 @@ main = do
             [ ("--alpha", AlphaSpec.tests)
             , ("--rgba-codec", RGBASpec.codecTests)
             , ("--rgba-io", RGBASpec.ioTests)
+            , ("--quantization", QuantizationSpec.tests)
             ]
         next = concatMap snd exercises
     tests <- case args of

@@ -21,6 +21,7 @@ library
         Data.Matrix
         Image.Block
         Image.ColorSpace
+        Image.Quantization
         IO.Codec.JuicyPixels
         IO.IO
     build-depends:
@@ -50,6 +51,7 @@ test-suite watermark-test
     other-modules:
         AlphaSpec
         BlockViewSpec
+        QuantizationSpec
         RGBASpec
         CacheSpec
         ImageBlockSpec
