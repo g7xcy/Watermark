@@ -4,10 +4,12 @@ import qualified AlphaSpec
 import qualified BlockViewSpec
 import qualified CacheSpec
 import qualified ColorSpaceSpec
-import Control.Exception (SomeException, displayException, try)
+import Control.Exception (ErrorCall, SomeException, displayException, evaluate, try)
 import Control.Monad (forM, forM_, unless, when)
 import qualified Data.Matrix as M
+import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
+import qualified Data.Vector.Unboxed as V
 import Data.Word (Word8)
 import qualified ImageBlockSpec
 import qualified ImageIOSpec
@@ -15,8 +17,10 @@ import qualified ImageSpec
 import qualified JuicyPixelsSpec
 import qualified QuantizationSpec
 import qualified RGBASpec
+import qualified RoundTripSpec
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
+import qualified TransformSpec
 
 -- Tests use only the public API. No Eq or Show instance is required for Matrix.
 type Test = (String, IO ())
@@ -160,9 +164,46 @@ checkCells dims value m = do
         unless (wanted == actual) $
             fail (show dims ++ " at " ++ show p ++ ": expected " ++ show wanted ++ ", got " ++ show actual)
 
+expectLengthError :: String -> M.Matrix Int -> IO ()
+expectLengthError message m = do
+    result <- try (evaluate m) :: IO (Either ErrorCall (M.Matrix Int))
+    case result of
+        Left err | message `isInfixOf` displayException err -> pure ()
+        Left err -> fail (displayException err)
+        Right resultMatrix -> fail ("accepted invalid length for " ++ show (M.shape resultMatrix))
+
 views :: [Test]
 views =
     [
+        ( "mapRows and mapCols / reverse logical axes of a transposed crop"
+        , do
+            let src = M.generate 4 5 (\(M.PixelPos (i, j)) -> 10 * i + j)
+            cropped <- maybe (fail "invalid crop") pure (M.subMatrix (M.PixelPos (1, 1)) (M.Shape (2, 3)) src)
+            let m = M.transpose cropped
+            checkCells (3, 2) (\(i, j) -> 10 * (j + 1) + 3 - i) (M.mapCols V.reverse m)
+            checkCells (3, 2) (\(i, j) -> 10 * (2 - j) + 1 + i) (M.mapRows V.reverse m)
+        )
+    ,
+        ( "mapRows and mapCols / empty axes preserve shape without sampling"
+        , forM_ [(0, 0), (0, 4), (3, 0)] $ \(h, w) ->
+            withMatrix h w [] $ \m -> do
+                let unused :: V.Vector Int -> V.Vector Bool
+                    unused = error "unexpected callback"
+                expect (h, w) (shape (M.mapRows unused m))
+                expect (h, w) (shape (M.mapCols unused m))
+        )
+    ,
+        ( "mapRows / uneven lengths cannot cancel across rows"
+        , withMatrix 2 2 [1 .. 4] $ \m -> do
+            let change v = if V.head v == 1 then V.tail v else V.cons 0 v
+            expectLengthError "mapRows: expected length 2, got 1" (M.mapRows change m)
+        )
+    ,
+        ( "mapCols / reject a longer column"
+        , withMatrix 2 3 [1 .. 6] $ \m ->
+            expectLengthError "mapCols: expected length 2, got 3" (M.mapCols (V.cons 0) m)
+        )
+    ,
         ( "fromList / every coordinate on grids up to 32x32"
         , forShapes $ \h w ->
             withMatrix h w (map (cell . M.PixelPos) (coords (h, w))) $
@@ -332,6 +373,9 @@ main = do
             , ("--rgba-codec", RGBASpec.codecTests)
             , ("--rgba-io", RGBASpec.ioTests)
             , ("--quantization", QuantizationSpec.tests)
+            , ("--dct", TransformSpec.oneD)
+            , ("--dct2", TransformSpec.twoD)
+            , ("--roundtrip", RoundTripSpec.tests)
             ]
         next = concatMap snd exercises
     tests <- case args of

@@ -5,7 +5,7 @@ license:         NONE
 author:          Frederica
 maintainer:      72713928+g7xcy@users.noreply.github.com
 build-type:      Simple
-extra-doc-files: README.md
+extra-doc-files: README.md, docs/Exercises.md
 
 common warnings
     ghc-options: -Wall
@@ -22,6 +22,8 @@ library
         Image.Block
         Image.ColorSpace
         Image.Quantization
+        Signal.Transform.DCT
+        Signal.Transform.DCT2D
         IO.Codec.JuicyPixels
         IO.IO
     build-depends:
@@ -53,6 +55,8 @@ test-suite watermark-test
         BlockViewSpec
         QuantizationSpec
         RGBASpec
+        TransformSpec
+        RoundTripSpec
         CacheSpec
         ImageBlockSpec
         ColorSpaceSpec
