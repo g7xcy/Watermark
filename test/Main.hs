@@ -1,5 +1,6 @@
 module Main (main) where
 
+import qualified AlgebraSpec
 import qualified AlphaSpec
 import qualified BlockViewSpec
 import qualified CacheSpec
@@ -378,11 +379,18 @@ main = do
             , ("--roundtrip", RoundTripSpec.tests)
             ]
         next = concatMap snd exercises
+        previous = baseline ++ next
+        completed = previous ++ AlgebraSpec.tests
+        groups =
+            [ ("--algebra", AlgebraSpec.tests)
+            , ("--previous", previous)
+            , ("--all", completed)
+            ] ++ exercises
     tests <- case args of
-        [] -> pure (baseline ++ next)
+        [] -> pure completed
         ["--baseline"] -> pure baseline
         ["--next"] -> pure next
-        [flag] | Just group <- lookup flag exercises -> pure group
+        [flag] | Just group <- lookup flag groups -> pure group
         ["--no-crops"] -> pure withoutCrops
         ["--views"] -> pure views
         ["--image"] -> pure ImageSpec.tests
@@ -391,7 +399,7 @@ main = do
         ["--color"] -> pure ColorSpaceSpec.tests
         ["--blocks"] -> pure blocks
         ["--cache"] -> pure CacheSpec.tests
-        _ -> fail ("Choose one of --no-crops --views --image --codec --io --color --blocks --cache --baseline --next " ++ unwords (map fst exercises))
+        _ -> fail ("Choose one of --no-crops --views --image --codec --io --color --blocks --cache --baseline --next " ++ unwords (map fst groups))
     results <- forM tests $ \(name, action) -> do
         result <- try action :: IO (Either SomeException ())
         case result of

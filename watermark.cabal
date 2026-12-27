@@ -13,6 +13,8 @@ common warnings
 library
     import:           warnings
     exposed-modules:
+        Algebra.Matrix
+        Algebra.Vector
         Data.BlockView
         Data.Cache.Memoizer
         Data.Cache.Vector
@@ -51,6 +53,7 @@ test-suite watermark-test
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
     other-modules:
+        AlgebraSpec
         AlphaSpec
         BlockViewSpec
         QuantizationSpec

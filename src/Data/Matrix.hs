@@ -216,30 +216,19 @@ read. Use 'subMatrix' when the rectangle has not been validated.
 unsafeSubMatrix :: PixelPos -> Shape -> Matrix a -> Matrix a
 unsafeSubMatrix origin size (Matrix v xs) = Matrix (unsafeCropView origin size v) xs
 
-{- | Copy one logical row, including through a crop or transpose.
-The caller must ensure @0 <= r < rows m@. 'V.generate' supplies valid
-column indices even when the source is not contiguous.
--}
+-- | Copy one logical row. The row index must be in bounds.
 unsafeRow :: (V.Unbox a) => Matrix a -> Int -> V.Vector a
 unsafeRow m@(Matrix _view _) r = V.generate (viewCols _view) $ \c -> unsafeAt m (PixelPos (r, c))
 
-{- | Apply a length-preserving function to each visible row, from left
-to right within the row. A row of an @h@ by @w@ matrix has length @w@.
-The result has the same shape, with a fresh row-major layout.
-
-An empty axis preserves both dimensions without calling the function.
-Changing the length of any row raises an error, even if the changes
-would cancel out across rows.
-
->>> let m = generate 2 3 (\(PixelPos (i, j)) -> 3 * i + j)
->>> toList (mapRows V.reverse m)
-[2,1,0,5,4,3]
+{- | Transform each logical row, preserving its length. Empty matrices
+keep their shape without evaluating the function. A length mismatch is
+an error even when the total element count would stay the same.
 -}
 mapRows :: (V.Unbox a, V.Unbox b) => (V.Vector a -> V.Vector b) -> Matrix a -> Matrix b
 mapRows = mapRowsWith "Data.Matrix.mapRows"
 
--- Check each vector before concatenation. Checking only the total
--- length would let one short row shift the start of the next row.
+-- Rebuild a compact layout for the transformed values. Validate each
+-- row separately so that 'unsafeAt' is safe at every logical position.
 mapRowsWith :: (V.Unbox a, V.Unbox b) => String -> (V.Vector a -> V.Vector b) -> Matrix a -> Matrix b
 mapRowsWith caller f m
     | h == 0 || w == 0 = Matrix layout V.empty
@@ -254,15 +243,6 @@ mapRowsWith caller f m
                 then result
                 else error (caller ++ ": expected length " ++ show w ++ ", got " ++ show (V.length result) ++ " at index " ++ show i)
 
-{- | Apply a length-preserving function to each logical column, with
-samples ordered from top to bottom. The same empty-axis and length
-checks as 'mapRows' apply. Both transposes only change the view.
-
-> mapCols f m = transpose (mapRows f (transpose m))
-
->>> let m = generate 2 3 (\(PixelPos (i, j)) -> 3 * i + j)
->>> toList (mapCols V.reverse m)
-[3,4,5,0,1,2]
--}
+-- | Transform each column from top to bottom with the checks of 'mapRows'.
 mapCols :: (V.Unbox a, V.Unbox b) => (V.Vector a -> V.Vector b) -> Matrix a -> Matrix b
 mapCols f = transpose . mapRowsWith "Data.Matrix.mapCols" f . transpose
