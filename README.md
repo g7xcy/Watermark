@@ -1,27 +1,105 @@
 # Watermark
 
-用 Haskell 研究插画亮度通道中的数字水印。库处理内存中的矩阵和图像，PNG 文件读写由 `IO.IO` 负责。
+一个用 Haskell 编写的图像数字水印实验库。每个完整的亮度块用一个非直流 DCT 系数携带一位。写入返回标记图和 `Plan`，提取时需要该计划与尺寸匹配的图片，无须访问原图。当前版本没有在文件中嵌入长度、参数或身份校验信息。
 
-1. [从透明通道到分块 DCT](docs/Exercises.md) · 检查不改变系数时的 RGBA8 往返。
-2. [从一个系数到一串比特](docs/QIM.md) · 手算 QIM，选择块尺寸和步长，再从重新读取的 PNG 中提取信息。
+## 先跑一次往返
 
-## 内积与 DCT
+在仓库根目录启动 `cabal repl lib:watermark`，逐行执行下面的例子。它在内存里构造一张高 19、宽 26 的灰色 RGBA8 图，写入 6 位，再从返回的图像中读取。
 
-| 模块 | 两个已有输入 | 按坐标计算第二个输入 |
-|---|---|---|
-| `Algebra.Vector` | `dot` | `dotWith` |
-| `Algebra.Matrix` | `frobenius` | `frobeniusWith` |
-
-两个向量长度不同或两个矩阵形状不同时，内积返回 `Nothing`。带 `With` 的函数按第一个输入的逻辑坐标取样，适合直接计算余弦基。矩阵的存储、转置和裁剪仍由 `Data.Matrix` 负责。
-
-## 运行测试
-
-```sh
-cabal test --test-show-details=direct
-cabal test --test-options=--algebra --test-show-details=direct
-cabal test --test-options=--read-coeff --test-show-details=direct
+```haskell
+import Data.Color
+import Data.Word (Word8)
+import qualified Data.Image as I
+import Watermark.QIM
+import Watermark.Plan
+import Watermark.Embedding
+let grey = const (128 :: Word8)
+let src = I.generateImage 19 26 (WithAlpha (RGB grey grey grey) (const 255)) :: Picture
+let bits = [Zero,One,One,Zero,Zero,One]
+let result = embed bits src
+fmap (capacity . snd) result
+result >>= \(marked,p) -> extract p marked
 ```
 
-第一条检查已完成功能，第二条单独检查内积，第三条对照完整 DCT 检查单个系数。搜索 `TODO:` 可定位剩余练习。全部完成后用 `cabal test --test-options=--all --test-show-details=direct` 验收。
+第一项返回 `Right 6`，第二项返回 `Right [Zero,One,One,Zero,Zero,One]`。若在列表后再加一位，自动方案将改用更小的块。用 `fmap snd result` 查看实际参数。
 
-在仓库根目录执行 `cabal repl lib:watermark`，然后输入 `:script repl/QIM.ghci`。脚本只使用合成数据，不读写图片文件。
+- 想直接处理图片，可读 [PNG 写入与读回实验](doc/algorithms/RoundTrip.md)。
+- 想指定块尺寸和步长，可读 [Watermark.Embedding](doc/modules/Watermark.Embedding.md) 和 [Watermark.Plan](doc/modules/Watermark.Plan.md)。
+- 想观察字节舍入，可在 GHCi 中运行 [Image.Quantization](doc/modules/Image.Quantization.md) 的示例。
+
+## 算法推导
+
+| 问题 | 推导 |
+|---|---|
+| 为什么整张图有 12 块却只能写 6 位？ | [分块坐标、边缘与容量](doc/algorithms/Geometry.md) |
+| 保持色差不变时，RGB 怎样变化？ | [亮度、色差与字节舍入](doc/algorithms/Color.md) |
+| 为什么直流项的归一化因子不同？ | [DCT 基、归一化与可分离性](doc/algorithms/DCT.md) |
+| 如何跳过完整频谱，只修改一个系数？ | [单个系数的投影与修改](doc/algorithms/Coefficient.md) |
+| 为什么先减去位值、除以 2，再加半格？ | [从陪集推导 QIM 编解码](doc/algorithms/QIM.md) |
+| 为什么三档预设的步长随边长增长？ | [步长、失真与自动选参](doc/algorithms/Planning.md) |
+| 误码发生在字节量化阶段还是 PNG 读回阶段？ | [从写入到 PNG 读回](doc/algorithms/RoundTrip.md) |
+
+## 模块索引
+
+位置一律从零开始。图像位置依次为行和列，尺寸依次为高和宽，频率依次为竖直和水平。各页含可单独运行的示例、边界条件和源码链接。
+
+| 范围 | 模块 | 用途 |
+|---|---|---|
+| 水印与容量 | [Watermark.Embedding](doc/modules/Watermark.Embedding.md) | 在内存中完成整图写入和盲提取 |
+|  | [Watermark.Plan](doc/modules/Watermark.Plan.md) | 为消息长度选择分块与步长 |
+|  | [Watermark.Block](doc/modules/Watermark.Block.md) | 在完整亮度块中读写一位 |
+|  | [Watermark.QIM](doc/modules/Watermark.QIM.md) | 写入一个比特并验证读取结果 |
+| 变换与内积 | [Signal.Transform.Coefficient](doc/modules/Signal.Transform.Coefficient.md) | 按旧系数计算新的目标值 |
+|  | [Signal.Transform.DCT2D](doc/modules/Signal.Transform.DCT2D.md) | 选择完整变换或已知增量 |
+|  | [Signal.Transform.DCT](doc/modules/Signal.Transform.DCT.md) | 用一维余弦基分解常量信号 |
+|  | [Algebra.Matrix](doc/modules/Algebra.Matrix.md) | 把矩阵投影到指定基上 |
+|  | [Algebra.Vector](doc/modules/Algebra.Vector.md) | 计算两个向量的内积 |
+| 图像、颜色与文件 | [Data.Image](doc/modules/Data.Image.md) | 在逐样本映射与逐像素映射之间选择 |
+|  | [Data.Color](doc/modules/Data.Color.md) | 把像素函数拆成各通道函数 |
+|  | [Image.Block](doc/modules/Image.Block.md) | 按相同矩形切分并重组各通道 |
+|  | [Image.ColorSpace](doc/modules/Image.ColorSpace.md) | 在 RGB 与带符号色差之间转换 |
+|  | [Image.Quantization](doc/modules/Image.Quantization.md) | 区分字节舍入和 QIM 平局规则 |
+|  | [IO.IO](doc/modules/IO.IO.md) | 读入 PNG 并检查图像格式 |
+|  | [IO.Codec.JuicyPixels](doc/modules/IO.Codec.JuicyPixels.md) | 检查交错像素和独立平面之间的坐标 |
+| 矩阵、视图与缓存 | [Data.Matrix](doc/modules/Data.Matrix.md) | 在转置和裁剪后定位元素 |
+|  | [Data.BlockView](doc/modules/Data.BlockView.md) | 找出右下角残块的实际尺寸 |
+|  | [Data.Cache.Memoizer](doc/modules/Data.Cache.Memoizer.md) | 为一类键复用计算结果 |
+|  | [Data.Cache.Vector](doc/modules/Data.Cache.Vector.md) | 把二维块坐标映射到缓存槽 |
+| 可执行程序 | [Main](doc/modules/Main.md) | 确认可执行程序的当前职责 |
+
+## 构建与验证
+
+```sh
+cabal build all
+cabal test --test-options=--all --test-show-details=direct
+```
+
+默认测试组未包含所有系数编辑、分块和 PNG 测试。完整验收使用 `--all`。想只检查某一组，可将该参数换成下表中的选项。每个选项单独运行。
+
+<details>
+<summary>展开测试模块与排错指南</summary>
+
+| 模块 | 相关测试选项 | 检查内容 |
+|---|---|---|
+| [Main](doc/tests/Main.md) | `--all` | 选择测试组并检查矩阵基础操作 |
+| [AlgebraSpec](doc/tests/AlgebraSpec.md) | `--algebra` | 核对内积的形状和索引 |
+| [AlphaSpec](doc/tests/AlphaSpec.md) | `--alpha` | 检查透明度通道的独立性 |
+| [BlockViewSpec](doc/tests/BlockViewSpec.md) | `--blocks` | 验证边缘块几何与重组 |
+| [CacheSpec](doc/tests/CacheSpec.md) | `--cache` | 检查惰性与缓存命中 |
+| [CoefficientSpec](doc/tests/CoefficientSpec.md) | `--coefficient`、`--wm-setup` | 对照完整变换检查单系数操作 |
+| [ColorSpaceSpec](doc/tests/ColorSpaceSpec.md) | `--color` | 验证亮度权重与带符号色差 |
+| [ImageBlockSpec](doc/tests/ImageBlockSpec.md) | `--blocks` | 验证各图像平面使用相同区域 |
+| [ImageIOSpec](doc/tests/ImageIOSpec.md) | `--io` | 检查文件读取失败和写出边界 |
+| [ImageSpec](doc/tests/ImageSpec.md) | `--image` | 验证投影和像素级变换 |
+| [JuicyPixelsSpec](doc/tests/JuicyPixelsSpec.md) | `--codec` | 验证 RGB8 的布局和坐标转换 |
+| [QuantizationSpec](doc/tests/QuantizationSpec.md) | `--quantization` | 检查字节量化与半值 |
+| [RGBASpec](doc/tests/RGBASpec.md) | `--rgba-codec`、`--rgba-io` | 区分 RGBA 内存布局和文件往返 |
+| [RoundTripSpec](doc/tests/RoundTripSpec.md) | `--roundtrip` | 建立未改动系数时的基准 |
+| [TransformSpec](doc/tests/TransformSpec.md) | `--dct`、`--dct2` | 核对归一化、能量和二维轴序 |
+| [Watermark.BlockSpec](doc/tests/Watermark.BlockSpec.md) | `--wm-setup`、`--wm-block` | 确认一个完整块只承载一位 |
+| [Watermark.PlanSpec](doc/tests/Watermark.PlanSpec.md) | `--plan` | 检查容量边界和自动选参 |
+| [Watermark.PngSpec](doc/tests/Watermark.PngSpec.md) | `--wm-setup`、`--wm-png` | 区分字节量化和 PNG 读回 |
+| [Watermark.QIMSpec](doc/tests/Watermark.QIMSpec.md) | `--wm-setup`、`--qim` | 检查正负格点、中点和扰动 |
+| [Watermark.Support](doc/tests/Watermark.Support.md) | `--watermark` | 共享数值断言与合成样本 |
+
+</details>
