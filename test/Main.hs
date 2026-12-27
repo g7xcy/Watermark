@@ -4,6 +4,7 @@ import qualified AlgebraSpec
 import qualified AlphaSpec
 import qualified BlockViewSpec
 import qualified CacheSpec
+import qualified CoefficientSpec
 import qualified ColorSpaceSpec
 import Control.Exception (ErrorCall, SomeException, displayException, evaluate, try)
 import Control.Monad (forM, forM_, unless, when)
@@ -380,11 +381,15 @@ main = do
             ]
         next = concatMap snd exercises
         previous = baseline ++ next
-        completed = previous ++ AlgebraSpec.tests
+        coefficients = CoefficientSpec.readTests ++ CoefficientSpec.editTests
+        completed = previous ++ AlgebraSpec.tests ++ CoefficientSpec.setup ++ CoefficientSpec.readTests
         groups =
             [ ("--algebra", AlgebraSpec.tests)
             , ("--previous", previous)
-            , ("--all", completed)
+            , ("--read-coeff", CoefficientSpec.readTests)
+            , ("--edit-coeff", CoefficientSpec.editTests)
+            , ("--coefficient", coefficients)
+            , ("--all", completed ++ CoefficientSpec.editTests)
             ] ++ exercises
     tests <- case args of
         [] -> pure completed

@@ -20,10 +20,10 @@ cabal test --test-options=--alpha --test-show-details=direct
 | `--rgba-io` | `IO.IO` | 6 | 文件格式、读写错误、保护已有文件 |
 | `--quantization` | `Image.Quantization` | 5 | 256 个字节值、舍入与边界 |
 | `--dct` | `Signal.Transform.DCT` | 7 | 一维参考系数、能量与往返 |
-| `--dct2` | `Signal.Transform.DCT2D` | 7 | 频率轴、矩形块与矩阵视图 |
+| `--dct2` | `Signal.Transform.DCT2D` | 10 | 频率轴、矩形块与矩阵视图 |
 | `--roundtrip` | `RoundTripSpec` | 2 | 合成图像的内存往返 |
 
-`--next` 运行上表全部 40 项。直接运行 `cabal test` 会同时运行基础测试和上表中的测试。
+`--next` 运行上表全部 43 项。直接运行 `cabal test` 会同时运行基础测试和上表中的测试。
 
 ## 1　让 WithAlpha 也能拆通道
 
@@ -142,3 +142,27 @@ dct2, idct2 :: Matrix Double -> Matrix Double
 - 9 × 13 分成 8 × 8、8 × 5、1 × 8、1 × 5 四个块。边缘使用实际尺寸。
 
 拼回图像后按字节比较四个平面。这个测试覆盖颜色转换、量化、分块和变换，PNG 读写由 `--rgba-io` 单独检查。运行 `cabal test --test-show-details=direct`，确认所有组能一起通过。
+
+## 整图实验 · 给一个频率系数加上固定值
+
+在仓库根目录运行 `cabal repl lib:watermark`。脚本读取 `~/Desktop/test/test.png`，输入格式为 RGBA8。加载时只读图，执行保存命令才写文件。同名输出会被覆盖。
+
+```haskell
+:script repl/WholeDCT.ghci
+save "bands" (add (20,0) strength)
+save "negative" (add (20,0) (-strength))
+```
+
+`save` 和 `saveAll` 默认调用 `coefficientShift`，用两个归一化余弦向量直接计算每个位置的亮度改变量。保持 Cb、Cr 不变时，RGB 三个通道都加上相同的亮度增量，再量化回字节。透明度保持原值。输出名为 `dct-名称.png`，位于输入图所在目录。
+
+对于空间域矩阵 `a`，直接调用 `addCoefficient (u,v) delta a`。它返回 `Maybe (Matrix Double)`，结果仍在空间域。坐标依次为竖直和水平频率。空矩阵或频率越界会得到 `Nothing`。
+
+令 `E` 仅在目标频率取 1，其他位置为 0。由线性性可知
+
+```text
+IDCT(DCT(A) + delta * E) = A + delta * IDCT(E)
+```
+
+只需按行、列分别预计算余弦值，时间为 O(hw)，除输出外使用 O(h+w) 空间。浮点舍入可能使两种路径在量化边界处相差一个字节。
+
+`saveFull "check" (addFull (20,0) strength)` 提供完整变换参考，建议只用小图验证。需要读取原始系数的滤波操作仍可用 `saveFull`。例如把系数乘以 2 时，增量等于原系数，不能直接套用一个预设的固定增量。

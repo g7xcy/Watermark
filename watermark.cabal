@@ -5,6 +5,7 @@ license:         NONE
 author:          Frederica
 maintainer:      72713928+g7xcy@users.noreply.github.com
 build-type:      Simple
+extra-source-files: repl/WholeDCT.ghci
 extra-doc-files: README.md, docs/Exercises.md
 
 common warnings
@@ -24,6 +25,7 @@ library
         Image.Block
         Image.ColorSpace
         Image.Quantization
+        Signal.Transform.Coefficient
         Signal.Transform.DCT
         Signal.Transform.DCT2D
         IO.Codec.JuicyPixels
@@ -59,6 +61,8 @@ test-suite watermark-test
         QuantizationSpec
         RGBASpec
         TransformSpec
+        CoefficientSpec
+        Watermark.Support
         RoundTripSpec
         CacheSpec
         ImageBlockSpec

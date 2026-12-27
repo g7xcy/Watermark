@@ -2,6 +2,9 @@
 singleton axes and partial edge blocks are supported. A zero axis leaves
 the entire shape unchanged, including the length of the other axis.
 
+Use 'addCoefficient' for a known additive change to one coefficient.
+Use 'dct2' to inspect the spectrum or choose changes based on its values.
+
 == Why two one-dimensional passes work
 
 Let @C_n@ denote the orthonormal DCT-II matrix for length @n@.
@@ -24,10 +27,14 @@ O(h w (h + w)) time. No cosine matrix is allocated.
 module Signal.Transform.DCT2D (
     dct2,
     idct2,
+    addCoefficient,
+    coefficientShift,
 ) where
 
 import Data.Matrix (Matrix, mapCols, mapRows)
-import Signal.Transform.DCT (dct, idct)
+import qualified Data.Matrix as M
+import qualified Data.Vector.Unboxed as V
+import Signal.Transform.DCT (dct, dctBasis, idct)
 
 {- | Two-dimensional DCT-II with the convention of "Signal.Transform.DCT".
 For an @h × w@ matrix @X@, the result is @C_h X transpose(C_w)@.
@@ -49,3 +56,39 @@ recover the original logical values up to floating-point rounding.
 -}
 idct2 :: Matrix Double -> Matrix Double
 idct2 = mapCols idct . mapRows idct
+
+{- | Prepare the spatial offset caused by adding @delta@ to frequency
+@(u,v)@, vertical first. An empty shape or invalid frequency gives
+'Nothing'. Call the returned function only at in-bounds pixel positions.
+
+> shift(i,j) = delta * C_h[u,i] * C_w[v,j]
+
+By linearity this offset is independent of the original samples. The
+closure shares two basis vectors across pixels, using O(h + w) space.
+For normalized RGB with fixed Cb and Cr, add this offset to each color
+channel before quantization and leave alpha unchanged.
+-}
+coefficientShift :: M.Shape -> (Int, Int) -> Double -> Maybe (M.PixelPos -> Double)
+coefficientShift (M.Shape (h, w)) (u, v) delta = do
+    vertical <- dctBasis h u
+    horizontal <- dctBasis w v
+    pure $ \(M.PixelPos (i, j)) -> delta * (vertical V.! i) * (horizontal V.! j)
+
+{- | Add a fixed increment to one DCT-II coefficient of a spatial matrix.
+Return the modified spatial samples without clipping or quantization.
+Return 'Nothing' for an out-of-range frequency, including any empty axis.
+
+> dct2 result ≈ dct2 input + delta * E(u,v)
+
+Here E has one at @(u,v)@ and zero elsewhere. This evaluates the update
+in O(h w) time without constructing the spectrum. A zero increment
+preserves the original view. Floating-point roundoff may differ from
+a full transform followed by its inverse.
+-}
+addCoefficient :: (Int, Int) -> Double -> Matrix Double -> Maybe (Matrix Double)
+addCoefficient uv delta input = do
+    shiftAt <- coefficientShift (M.shape input) uv delta
+    pure $
+        if delta == 0
+            then input
+            else M.generate (M.rows input) (M.cols input) (\p -> M.unsafeAt input p + shiftAt p)

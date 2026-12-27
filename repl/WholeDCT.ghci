@@ -1,0 +1,60 @@
+-- Load in cabal repl lib:watermark with :script /path/to/WholeDCT.ghci
+-- No outputs are written until a save command runs.
+import qualified Codec.Picture as JP
+import System.Environment (getEnv)
+import qualified Data.Matrix as M
+import qualified Data.Image as I
+import Data.Color
+import Image.ColorSpace
+import Image.Quantization
+import Signal.Transform.DCT2D
+import IO.Codec.JuicyPixels (fromRGBA8)
+import IO.IO (writePngRGBA8)
+import Control.Monad (forM_)
+home <- getEnv "HOME"
+let dctDir = home ++ "/Desktop/test/"
+-- Preserve existing alpha. RGB8 inputs receive an opaque alpha channel.
+:{
+let loadPNG path = do
+      result <- JP.readPng path
+      case result of
+        Left err -> fail (path ++ " — " ++ err)
+        Right (JP.ImageRGBA8 img) -> pure img
+        Right img@(JP.ImageRGB8 _) -> pure (JP.convertRGBA8 img)
+        Right _ -> fail (path ++ " — expected an RGB8 or RGBA8 PNG")
+:}
+sourcePNG <- loadPNG (dctDir ++ "test.png")
+let dh = JP.imageHeight sourcePNG
+let dw = JP.imageWidth sourcePNG
+let strength = 0.4 * sqrt (fromIntegral dh * fromIntegral dw / 64) :: Double
+let outputPath name = dctDir ++ "dct-" ++ name ++ ".png"
+-- The default path only stores two basis vectors. No full spectrum is needed.
+:{
+let add uv delta = (uv,delta)
+    save name (uv,delta) =
+      case coefficientShift (M.Shape (dh,dw)) uv delta of
+        Nothing -> fail "Frequency outside image"
+        Just shiftAt -> do
+          let pixel x y =
+                let JP.PixelRGBA8 r g b a = JP.pixelAt sourcePNG x y
+                    dy = shiftAt (M.PixelPos (y,x))
+                    shift z = quantize8 (normalize8 z + dy)
+                in JP.PixelRGBA8 (shift r) (shift g) (shift b) a
+          JP.writePng (outputPath name) (JP.generateImage pixel dw dh)
+:}
+-- Optional direct reference path. Lazy until saveFull is called.
+let fullImage = fromRGBA8 sourcePNG
+let YCbCr fullY fullCb fullCr = I.channels (I.mapPixel (rgbToYCbCr . fmap normalize8 . colorChannels) fullImage)
+let fullFreq = dct2 fullY
+:{
+let saveFull name f = do
+      let changed = M.generate dh dw (\p -> f p (M.unsafeAt fullFreq p))
+          Just ycc = I.fromChannels (YCbCr (idct2 changed) fullCb fullCr)
+          rgb = I.channels (I.mapPixel (fmap quantize8 . yCbCrToRGB) ycc)
+          Just out = I.fromChannels (WithAlpha rgb (alpha (I.channels fullImage)))
+      writePngRGBA8 (outputPath name) out
+:}
+let addFull uv delta (M.PixelPos p) z = if p == uv then z + delta else z
+let trials = [("dc",(0,0)),("vertical",(1,0)),("horizontal",(0,1)),("bands",(20,0)),("fine",(270,0)),("grain",(1000,2000))]
+let saveAll = forM_ (filter (\(_, (u,v)) -> u < dh && v < dw) trials) (\(name,uv) -> save name (add uv strength))
+print (dw,dh,strength)

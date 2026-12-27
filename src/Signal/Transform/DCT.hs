@@ -20,7 +20,7 @@ Writing @x@ for samples and @X@ for coefficients gives
 > X = C x
 > x = transpose(C) X
 
-'V.generate' selects the output index. Each @V.ifoldr'@ computes one
+'V.generate' selects the output index. Each 'dotWith' computes one
 inner product, reading a row of @C@ for 'dct' or a column for 'idct'.
 Neither operation builds the matrix. Each takes O(N²) time.
 
@@ -41,8 +41,10 @@ Both transforms leave a singleton unchanged.
 module Signal.Transform.DCT (
     dct,
     idct,
+    dctBasis,
 ) where
 
+import Algebra.Vector (dotWith)
 import qualified Data.Vector.Unboxed as V
 
 {- | Orthonormal DCT-II. Fix frequency @k@ and sum over positions @i@.
@@ -60,13 +62,13 @@ dct :: V.Vector Double -> V.Vector Double
 dct x =
     let n = V.length x
         doubleN = fromIntegral n
-        coefficient k = alpha doubleN k * V.ifoldr' (\i xi acc -> xi * basis doubleN k i + acc) 0 x
+        coefficient k = alpha doubleN k * dotWith x (basis doubleN k)
      in V.generate n coefficient
 
 {- | Orthonormal DCT-III. Fix position @i@ and sum over frequencies @k@.
 The scale still belongs to frequency @k@. A column of @C@ contains
-the DC term and, for @N > 1@, terms with a different scale. Apply
-@alpha N k@ inside the fold so each coefficient gets its own weight.
+the DC term and, for @N > 1@, terms with a different scale. Scale
+each input coefficient once, then share it across all output samples.
 
 > x[i] = sum_k (alpha N k * X[k] * basis N k i)
 
@@ -79,8 +81,9 @@ coefficient of 6 contributes @6 / sqrt 4 = 3@ to every position.
 idct :: V.Vector Double -> V.Vector Double
 idct x =
     let n = V.length x
-        doubleN = fromIntegral n
-        coefficient i = V.ifoldr' (\k xk acc -> alpha doubleN k * xk * basis doubleN k i + acc) 0 x
+        size = fromIntegral n
+        scaled = V.imap (\k xk -> alpha size k * xk) x
+        coefficient i = dotWith scaled (\k -> basis size k i)
      in V.generate n coefficient
 
 {- | Reciprocal length of cosine row k. The first argument is the
@@ -95,3 +98,15 @@ order. Both transforms use the same argument order.
 -}
 basis :: Double -> Int -> Int -> Double
 basis n k i = cos (pi / n * (fromIntegral i + 0.5) * fromIntegral k)
+
+{- | Row @k@ of the orthonormal DCT-II matrix for length @n@.
+Return 'Nothing' unless @0 <= k < n@. This is the signal obtained by
+inverting a unit coefficient at frequency @k@.
+-}
+dctBasis :: Int -> Int -> Maybe (V.Vector Double)
+dctBasis n k
+    | k < 0 || k >= n = Nothing
+    | otherwise = Just (V.generate n (\i -> scale * basis size k i))
+  where
+    size = fromIntegral n
+    scale = alpha size k
