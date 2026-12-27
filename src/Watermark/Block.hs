@@ -14,8 +14,8 @@ module Watermark.Block (
 
 import Data.BlockView (BlockSize (..))
 import Data.Matrix (Matrix, Shape (..), shape)
-import Signal.Transform.Coefficient (Frequency (..), inBounds)
-import Watermark.QIM (Bit, Step)
+import Signal.Transform.Coefficient (Frequency (..), coefficientAt, inBounds, modifyCoefficient)
+import Watermark.QIM (Bit, Step, embedBit, extractBit)
 
 -- | Validated block dimensions, step and AC location shared by both sides.
 data BlockConfig = BlockConfig !BlockSize !Step !Frequency
@@ -52,9 +52,9 @@ mean and all other coefficients up to roundoff. Reject any other shape
 with 'Nothing', even if the frequency would fit.
 -}
 embedBlock :: BlockConfig -> Bit -> Matrix Double -> Maybe (Matrix Double)
-embedBlock config _bit samples
+embedBlock config bit samples
     | shape samples /= extent (carrierSize config) = Nothing
-    | otherwise = errorWithoutStackTrace "TODO: embedBlock"
+    | otherwise = modifyCoefficient (blockFrequency config) (embedBit (blockStep config) bit) samples
 
 {- | Decode a complete spatial block. Return 'Nothing' for a shape
 mismatch. A decoded bit alone is not evidence of a watermark.
@@ -64,4 +64,9 @@ mismatch. A decoded bit alone is not evidence of a watermark.
 extractBlock :: BlockConfig -> Matrix Double -> Maybe Bit
 extractBlock config samples
     | shape samples /= extent (carrierSize config) = Nothing
-    | otherwise = errorWithoutStackTrace "TODO: extractBlock"
+    | otherwise =
+        let extractFromCoefficient :: Double -> Bit
+            extractFromCoefficient = extractBit (blockStep config)
+            coefficient :: Maybe Double
+            coefficient = coefficientAt (blockFrequency config) samples
+         in fmap extractFromCoefficient coefficient
