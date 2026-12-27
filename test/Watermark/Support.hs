@@ -1,7 +1,8 @@
-module Watermark.Support (Test, expect, near, require, plane, samePlane) where
+module Watermark.Support (Test, expect, near, require, step, plane, samePlane) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Matrix as M
+import Watermark.QIM (Step, mkStep)
 
 type Test = (String, IO ())
 
@@ -16,6 +17,9 @@ near label wanted actual =
 
 require :: String -> Maybe a -> IO a
 require message = maybe (fail message) pure
+
+step :: Double -> IO Step
+step d = require ("rejected step " ++ show d) (mkStep d)
 
 -- A non-symmetric signal with energy on both axes.
 plane :: Int -> Int -> M.Matrix Double

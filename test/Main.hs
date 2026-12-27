@@ -23,6 +23,7 @@ import qualified RoundTripSpec
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import qualified TransformSpec
+import qualified Watermark.QIMSpec as WQ
 
 -- Tests use only the public API. No Eq or Show instance is required for Matrix.
 type Test = (String, IO ())
@@ -382,13 +383,17 @@ main = do
         next = concatMap snd exercises
         previous = baseline ++ next
         coefficients = CoefficientSpec.readTests ++ CoefficientSpec.editTests
-        completed = previous ++ AlgebraSpec.tests ++ CoefficientSpec.setup ++ CoefficientSpec.readTests
+        qim = WQ.embedTests ++ WQ.extractTests ++ WQ.laws
+        completed = previous ++ AlgebraSpec.tests ++ CoefficientSpec.setup ++ CoefficientSpec.readTests ++ WQ.setup ++ qim
         groups =
             [ ("--algebra", AlgebraSpec.tests)
             , ("--previous", previous)
             , ("--read-coeff", CoefficientSpec.readTests)
             , ("--edit-coeff", CoefficientSpec.editTests)
             , ("--coefficient", coefficients)
+            , ("--embed-bit", WQ.embedTests)
+            , ("--extract-bit", WQ.extractTests)
+            , ("--qim", qim)
             , ("--all", completed ++ CoefficientSpec.editTests)
             ] ++ exercises
     tests <- case args of

@@ -28,6 +28,7 @@ library
         Signal.Transform.Coefficient
         Signal.Transform.DCT
         Signal.Transform.DCT2D
+        Watermark.QIM
         IO.Codec.JuicyPixels
         IO.IO
     build-depends:
@@ -62,6 +63,7 @@ test-suite watermark-test
         RGBASpec
         TransformSpec
         CoefficientSpec
+        Watermark.QIMSpec
         Watermark.Support
         RoundTripSpec
         CacheSpec
