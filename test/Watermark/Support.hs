@@ -1,7 +1,10 @@
-module Watermark.Support (Test, expect, near, require, step, plane, samePlane) where
+module Watermark.Support (Test, expect, near, require, step, config, plane, samePlane) where
 
 import Control.Monad (forM_, unless)
+import Data.BlockView (BlockSize (..))
 import qualified Data.Matrix as M
+import Signal.Transform.Coefficient (Frequency (..))
+import Watermark.Block (BlockConfig, mkBlockConfig)
 import Watermark.QIM (Step, mkStep)
 
 type Test = (String, IO ())
@@ -20,6 +23,11 @@ require message = maybe (fail message) pure
 
 step :: Double -> IO Step
 step d = require ("rejected step " ++ show d) (mkStep d)
+
+config :: Double -> (Int, Int) -> IO BlockConfig
+config d uv = do
+    s <- step d
+    require ("rejected frequency " ++ show uv) (mkBlockConfig (BlockSize 8 8) s (Frequency uv))
 
 -- A non-symmetric signal with energy on both axes.
 plane :: Int -> Int -> M.Matrix Double

@@ -5,8 +5,8 @@ license:         NONE
 author:          Frederica
 maintainer:      72713928+g7xcy@users.noreply.github.com
 build-type:      Simple
-extra-source-files: repl/WholeDCT.ghci
-extra-doc-files: README.md, docs/Exercises.md
+extra-source-files: repl/WholeDCT.ghci, repl/QIM.ghci
+extra-doc-files: README.md, docs/Exercises.md, docs/QIM.md
 
 common warnings
     ghc-options: -Wall
@@ -29,6 +29,9 @@ library
         Signal.Transform.DCT
         Signal.Transform.DCT2D
         Watermark.QIM
+        Watermark.Block
+        Watermark.Plan
+        Watermark.Embedding
         IO.Codec.JuicyPixels
         IO.IO
     build-depends:
@@ -63,6 +66,9 @@ test-suite watermark-test
         RGBASpec
         TransformSpec
         CoefficientSpec
+        Watermark.BlockSpec
+        Watermark.PngSpec
+        Watermark.PlanSpec
         Watermark.QIMSpec
         Watermark.Support
         RoundTripSpec

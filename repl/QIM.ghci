@@ -1,0 +1,30 @@
+-- cabal repl lib:watermark
+-- :script repl/QIM.ghci
+-- All samples are synthetic. This script never opens or saves a file.
+import qualified Data.Matrix as M
+import Signal.Transform.DCT2D (addCoefficient, dct2)
+import Signal.Transform.Coefficient
+import Watermark.QIM
+import Watermark.Block
+import Watermark.Plan
+import Watermark.Embedding
+import Data.BlockView (BlockSize (..))
+import Image.Quantization (normalize8, quantize8)
+import Text.Printf (printf)
+let patch8 = M.generate 8 8 (const (normalize8 128))
+let freq23 = Frequency (2,3)
+let read23 m = M.unsafeAt (dct2 m) (M.PixelPos (2,3))
+let store8 = M.mapMatrix (normalize8 . quantize8)
+:{
+let probe :: Double -> IO ()
+    probe delta = case addCoefficient (2,3) delta patch8 of
+      Nothing -> fail "Invalid frequency"
+      Just edited -> do
+        let bytes = M.toList (M.mapMatrix quantize8 edited)
+            changed = length (filter (/= 128) bytes)
+        printf "%+.6f  %+.8f  %+.8f  %2d/64\n" delta (read23 edited) (read23 (store8 edited)) changed
+:}
+putStrLn "  delta      before       after     changed"
+mapM_ probe [0.005,0.01,0.02,0.04,-0.04]
+let preview n = planAuto n (M.Shape (19,26))
+mapM_ (print . preview) [1,6,7,25]

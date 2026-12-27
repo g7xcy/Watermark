@@ -20,7 +20,7 @@ expect expected actual =
 
 -- Close the handle before the codec opens the same path. The missing-file
 -- test removes the file early. Other cleanup failures should be reported.
-withImageFile :: String -> (FilePath -> IO ()) -> IO ()
+withImageFile :: String -> (FilePath -> IO a) -> IO a
 withImageFile template action = do
     dir <- getTemporaryDirectory
     bracket (openBinaryTempFile dir template) cleanup $ \(path, handle) ->

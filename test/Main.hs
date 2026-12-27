@@ -23,6 +23,9 @@ import qualified RoundTripSpec
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import qualified TransformSpec
+import qualified Watermark.BlockSpec as WB
+import qualified Watermark.PlanSpec as PlanSpec
+import qualified Watermark.PngSpec as WP
 import qualified Watermark.QIMSpec as WQ
 
 -- Tests use only the public API. No Eq or Show instance is required for Matrix.
@@ -382,22 +385,31 @@ main = do
             ]
         next = concatMap snd exercises
         previous = baseline ++ next
+        setup = CoefficientSpec.setup ++ WQ.setup ++ WB.setup ++ WP.setup ++ PlanSpec.tests
         coefficients = CoefficientSpec.readTests ++ CoefficientSpec.editTests
         qim = WQ.embedTests ++ WQ.extractTests ++ WQ.laws
-        completed = previous ++ AlgebraSpec.tests ++ CoefficientSpec.setup ++ CoefficientSpec.readTests ++ WQ.setup ++ qim
+        watermark = setup ++ coefficients ++ qim ++ WB.tests ++ WP.tests
+        completed = previous ++ AlgebraSpec.tests ++ setup ++ qim ++ CoefficientSpec.readTests
         groups =
             [ ("--algebra", AlgebraSpec.tests)
             , ("--previous", previous)
+            , ("--wm-setup", setup)
+            , ("--plan", PlanSpec.tests)
             , ("--read-coeff", CoefficientSpec.readTests)
             , ("--edit-coeff", CoefficientSpec.editTests)
             , ("--coefficient", coefficients)
             , ("--embed-bit", WQ.embedTests)
             , ("--extract-bit", WQ.extractTests)
             , ("--qim", qim)
-            , ("--all", completed ++ CoefficientSpec.editTests)
+            , ("--wm-block", WB.tests)
+            , ("--wm-png", WP.tests)
+            , ("--watermark", watermark)
+            , ("--all", previous ++ AlgebraSpec.tests ++ watermark)
             ] ++ exercises
     tests <- case args of
-        [] -> pure completed
+        [] -> do
+            putStrLn "Use --test-options=--all to include coefficient editing, block and PNG exercises."
+            pure completed
         ["--baseline"] -> pure baseline
         ["--next"] -> pure next
         [flag] | Just group <- lookup flag groups -> pure group
