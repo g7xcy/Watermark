@@ -5,7 +5,6 @@ license:         NONE
 author:          Frederica
 maintainer:      72713928+g7xcy@users.noreply.github.com
 build-type:      Simple
-extra-source-files: repl/WholeDCT.ghci, repl/QIM.ghci
 extra-doc-files: README.md, doc/modules/*.md, doc/algorithms/*.md, doc/tests/*.md
 
 common warnings
