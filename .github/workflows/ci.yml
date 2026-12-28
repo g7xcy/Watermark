@@ -25,10 +25,23 @@ jobs:
           persist-credentials: false
 
       - name: Setup Haskell
+        id: haskell
         uses: haskell-actions/setup@v2
         with:
           ghc-version: '9.10.3'
           cabal-version: '3.16.1.0'
+
+      - name: Generate dependency plan
+        run: cabal build all --enable-tests --dry-run
+
+      - name: Cache Cabal store
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.haskell.outputs.cabal-store }}
+          key: >-
+            cabal-v1-ubuntu-24.04-${{ runner.arch }}-${{ steps.haskell.outputs.ghc-version }}-${{ steps.haskell.outputs.cabal-version }}-${{ hashFiles('dist-newstyle/cache/plan.json') }}
+          restore-keys: |
+            cabal-v1-ubuntu-24.04-${{ runner.arch }}-${{ steps.haskell.outputs.ghc-version }}-${{ steps.haskell.outputs.cabal-version }}-
 
       - name: Build dependencies
         run: cabal build all --enable-tests --only-dependencies
