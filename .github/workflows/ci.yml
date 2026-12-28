@@ -1,0 +1,42 @@
+name: Watermark CI
+on:
+  push:
+    branches: [main, ci/watermark-tests]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watermark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        with:
+          ghc-version: '9.10.3'
+          cabal-version: '3.16.1.0'
+      - name: Build library, executable and tests
+        run: |
+          cabal update
+          cabal build all --enable-tests
+      - name: Run all tests including PNG and distortion
+        run: |
+          set -o pipefail
+          cabal test watermark-test --test-options=--all --test-show-details=direct 2>&1 | tee "$RUNNER_TEMP/tests.log"
+      - name: Summarize results
+        if: always()
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          if test -f "$log"; then
+            grep -E '^(JPEG quality=|[0-9]+/[0-9]+ passed|FAIL  )' "$log" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY" || true
+          fi
