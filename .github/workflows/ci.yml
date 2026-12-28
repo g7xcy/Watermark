@@ -1,0 +1,43 @@
+name: Watermark CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Setup Haskell
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: '9.10.3'
+          cabal-version: '3.16.1.0'
+
+      - name: Build dependencies
+        run: cabal build all --enable-tests --only-dependencies
+
+      - name: Build project
+        run: cabal build all --enable-tests
+
+      - name: Run tests
+        run: |
+          cabal test watermark-test \
+            --test-options=--all \
+            --test-show-details=direct
