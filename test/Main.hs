@@ -24,6 +24,7 @@ import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import qualified TransformSpec
 import qualified Watermark.BlockSpec as WB
+import qualified Watermark.PipelineSpec as Pipeline
 import qualified Watermark.PlanSpec as PlanSpec
 import qualified Watermark.PngSpec as WP
 import qualified Watermark.QIMSpec as WQ
@@ -404,7 +405,10 @@ main = do
             , ("--wm-block", WB.tests)
             , ("--wm-png", WP.tests)
             , ("--watermark", watermark)
-            , ("--all", previous ++ AlgebraSpec.tests ++ watermark)
+            , ("--regression", Pipeline.regression)
+            , ("--e2e", Pipeline.endToEnd)
+            , ("--distortion", Pipeline.distortion)
+            , ("--all", previous ++ AlgebraSpec.tests ++ watermark ++ Pipeline.regression ++ Pipeline.endToEnd ++ Pipeline.distortion)
             ] ++ exercises
     tests <- case args of
         [] -> do

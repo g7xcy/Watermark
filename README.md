@@ -39,6 +39,24 @@ result >>= \(marked,p) -> extract p marked
 | 为什么三档预设的步长随边长增长？ | [步长、失真与自动选参](doc/algorithms/Planning.md) |
 | 误码发生在字节量化阶段还是 PNG 读回阶段？ | [从写入到 PNG 读回](doc/algorithms/RoundTrip.md) |
 
+## 持续集成
+
+[Watermark CI](.github/workflows/ci.yml) 在 Ubuntu 上使用 GHC 9.10.3 和 Cabal 3.16.1.0 构建全部组件。运行完整测试：
+
+```sh
+cabal test watermark-test --test-options=--all --test-show-details=direct
+```
+
+新增的[合成图测试](test/Watermark/PipelineSpec.hs)可单独运行。将上面的 `--all` 换成对应选项即可。
+
+| 选项 | 检查内容 |
+|---|---|
+| `--regression` | 固定 README 的六位示例，检查超过容量时的错误值 |
+| `--e2e` | 从源 PNG 读取、嵌入、另存、重读、提取并核对像素。Plan 保留在内存中，尚未覆盖 CLI |
+| `--distortion` | 在无裁切溢出的灰图上亮度平移 ±16 后要求零误码。裁去底部一行后要求报告准确的尺寸不匹配 |
+
+JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位消息。摘要中的 BER 分数为错误位数 / 总位数。压缩前要求零误码，压缩后要求能解码且位数正确，逐档报告误码率，不设鲁棒性合格线。单张灰图的结果不能代表插画。工作流不上传图片。
+
 ## 模块索引
 
 位置一律从零开始。图像位置依次为行和列，尺寸依次为高和宽，频率依次为竖直和水平。各页含可单独运行的示例、边界条件和源码链接。

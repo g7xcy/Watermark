@@ -66,6 +66,7 @@ test-suite watermark-test
         TransformSpec
         CoefficientSpec
         Watermark.BlockSpec
+        Watermark.PipelineSpec
         Watermark.PngSpec
         Watermark.PlanSpec
         Watermark.QIMSpec
@@ -81,6 +82,7 @@ test-suite watermark-test
     build-depends:
         base ^>=4.20.2.0,
         watermark,
+        bytestring,
         directory,
         filepath,
         JuicyPixels,
