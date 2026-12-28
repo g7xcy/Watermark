@@ -57,13 +57,14 @@ Reject negative dimensions and sizes whose pixel count overflows Int.
 -}
 planFor :: BlockConfig -> Int -> Shape -> Either PlanError Plan
 planFor cfg count hw@(Shape (h, w))
-    | h < 0 || w < 0 || toInteger h * toInteger w > toInteger (maxBound :: Int) = Left (InvalidGeometry hw)
+    | h < 0 || w < 0 || toInteger h * toInteger w > toInteger (maxBound :: Int) =
+        Left (InvalidGeometry hw)
     | count < 0 = Left (InvalidBitCount count)
     | count > available = Left (InsufficientCapacity count available)
     | otherwise = Right (Plan hw cfg count available)
-  where
-    BlockSize bh bw = carrierSize cfg
-    available = (h `div` bh) * (w `div` bw)
+    where
+        BlockSize bh bw = carrierSize cfg
+        available = (h `div` bh) * (w `div` bw)
 
 {- | Manual size and step. Choose a comparable position on each DCT grid:
 floor(h/4), floor(3w/8). If this would select DC, use the first
@@ -74,12 +75,12 @@ planWith :: BlockSize -> Step -> Int -> Shape -> Either PlanError Plan
 planWith size@(BlockSize h w) s count hw = do
     cfg <- maybe (Left (InvalidCarrier size)) Right (mkBlockConfig size s frequency)
     planFor cfg count hw
-  where
-    uv = (h `div` 4, fromInteger (3 * toInteger w `div` 8))
-    frequency = Frequency $ case uv of
-        (0, 0) | w > 1 -> (0, 1)
-        (0, 0) -> (1, 0)
-        _ -> uv
+    where
+        uv = (h `div` 4, fromInteger (3 * toInteger w `div` 8))
+        frequency = Frequency $ case uv of
+            (0, 0) | w > 1 -> (0, 1)
+            (0, 0) -> (1, 0)
+            _ -> uv
 
 {- | Try square sizes 16, 8 and 4 in that order. The first fit wins.
 For side n choose d = n / 200. For one orthonormal AC edit this keeps
@@ -89,11 +90,11 @@ or resampling. No message is truncated to fit.
 -}
 planAuto :: Int -> Shape -> Either PlanError Plan
 planAuto count hw = choose [16, 8, 4]
-  where
-    choose [] = Left (InsufficientCapacity count 0)
-    choose (n : ns) = do
-        let size = BlockSize n n
-        s <- maybe (Left (InvalidCarrier size)) Right (mkStep (fromIntegral n / 200))
-        case planWith size s count hw of
-            Left (InsufficientCapacity _ _) | not (null ns) -> choose ns
-            result -> result
+    where
+        choose [] = Left (InsufficientCapacity count 0)
+        choose (n : ns) = do
+            let size = BlockSize n n
+            s <- maybe (Left (InvalidCarrier size)) Right (mkStep (fromIntegral n / 200))
+            case planWith size s count hw of
+                Left (InsufficientCapacity _ _) | not (null ns) -> choose ns
+                result -> result

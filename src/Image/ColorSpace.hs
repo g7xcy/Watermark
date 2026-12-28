@@ -17,18 +17,22 @@ import Data.Color (Gray (..), RGB (..), YCbCr (..))
 -- | Convert a nonlinear RGB sample to luma, blue difference and red difference.
 rgbToYCbCr :: (Fractional a) => RGB a -> YCbCr a
 rgbToYCbCr (RGB r g b) =
-    let l = 0.299 * r + 0.587 * g + 0.114 * b
+    let
+        l = 0.299 * r + 0.587 * g + 0.114 * b
         cb = (b - l) / 1.772
         cr = (r - l) / 1.402
-     in YCbCr l cb cr
+     in
+        YCbCr l cb cr
 
 -- | Recover RGB, preserving out-of-gamut values until the caller quantizes.
 yCbCrToRGB :: (Fractional a) => YCbCr a -> RGB a
 yCbCrToRGB (YCbCr y cb cr) =
-    let r = y + 1.402 * cr
+    let
+        r = y + 1.402 * cr
         g = (y - 0.299 * r - 0.114 * b) / 0.587
         b = y + 1.772 * cb
-     in RGB r g b
+     in
+        RGB r g b
 
 -- | Keep the same luma as 'rgbToYCbCr'.
 rgbToGray :: (Fractional a) => RGB a -> Gray a

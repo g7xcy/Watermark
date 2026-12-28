@@ -22,10 +22,12 @@ Negative infinity maps to 0, positive infinity to 255, and NaN to 0.
 -}
 quantize8 :: Double -> Word8
 quantize8 =
-    let saturate :: Double -> Double
+    let
+        saturate :: Double -> Double
         saturate x
             | x > 1 = 1
             | x < 0 = 0
             | isNaN x = 0
             | otherwise = x
-     in round . (* 255.0) . saturate
+     in
+        round . (* 255.0) . saturate

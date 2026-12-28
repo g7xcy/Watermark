@@ -1,0 +1,44 @@
+
+# General layout
+indentation: 4
+column-limit: 100
+function-arrows: leading
+comma-style: leading
+
+# Imports and exports
+import-export-style: diff-friendly
+import-grouping: by-qualified
+
+# Declarations
+indent-wheres: true
+record-brace-space: true
+newlines-between-decls: 1
+
+# Haddock documentation
+haddock-style: multi-line
+haddock-style-module: null
+haddock-location-signature: trailing
+
+# Expressions
+let-style: mixed
+in-style: right-align
+if-style: indented
+
+# Type constraints and deriving
+single-constraint-parens: always
+single-deriving-parens: always
+sort-constraints: true
+sort-derived-classes: true
+sort-deriving-clauses: false
+
+# Operators and syntax
+trailing-section-operators: true
+unicode: never
+
+# Preserve intentional layout
+respectful: true
+
+# Advanced configuration
+fixities: []
+reexports: []
+local-modules: []

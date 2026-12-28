@@ -45,6 +45,7 @@ module Signal.Transform.DCT (
 ) where
 
 import Algebra.Vector (dotWith)
+
 import qualified Data.Vector.Unboxed as V
 
 {- | Orthonormal DCT-II. Fix frequency @k@ and sum over positions @i@.
@@ -60,10 +61,12 @@ A constant input has no other components in exact arithmetic.
 -}
 dct :: V.Vector Double -> V.Vector Double
 dct x =
-    let n = V.length x
+    let
+        n = V.length x
         doubleN = fromIntegral n
         coefficient k = alpha doubleN k * dotWith x (basis doubleN k)
-     in V.generate n coefficient
+     in
+        V.generate n coefficient
 
 {- | Orthonormal DCT-III. Fix position @i@ and sum over frequencies @k@.
 The scale still belongs to frequency @k@. A column of @C@ contains
@@ -80,11 +83,13 @@ coefficient of 6 contributes @6 / sqrt 4 = 3@ to every position.
 -}
 idct :: V.Vector Double -> V.Vector Double
 idct x =
-    let n = V.length x
+    let
+        n = V.length x
         size = fromIntegral n
         scaled = V.imap (\k xk -> alpha size k * xk) x
         coefficient i = dotWith scaled (\k -> basis size k i)
-     in V.generate n coefficient
+     in
+        V.generate n coefficient
 
 {- | Reciprocal length of cosine row k. The first argument is the
 positive sample count converted to Double.
@@ -107,6 +112,6 @@ dctBasis :: Int -> Int -> Maybe (V.Vector Double)
 dctBasis n k
     | k < 0 || k >= n = Nothing
     | otherwise = Just (V.generate n (\i -> scale * basis size k i))
-  where
-    size = fromIntegral n
-    scale = alpha size k
+    where
+        size = fromIntegral n
+        scale = alpha size k

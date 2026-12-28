@@ -26,6 +26,7 @@ module Data.Matrix (
 ) where
 
 import Data.Tuple (swap)
+
 import qualified Data.Vector.Unboxed as V
 
 -- | Logical (height, width) of a matrix or a block, in elements.
@@ -95,16 +96,16 @@ shape m = Shape (rows m, cols m)
 {- | Interpret an unboxed vector in row-major order and reuse its storage.
 The element count is checked using 'Integer' so the product cannot wrap.
 -}
-fromVector ::
-    (V.Unbox a) =>
-    -- | Number of rows.
-    Int ->
-    -- | Number of columns.
-    Int ->
-    -- | Elements in row-major order.
-    V.Vector a ->
-    -- | A matrix, or 'Nothing' for a negative dimension or an incorrect length.
-    Maybe (Matrix a)
+fromVector
+    :: (V.Unbox a)
+    => Int
+    -- ^ Number of rows.
+    -> Int
+    -- ^ Number of columns.
+    -> V.Vector a
+    -- ^ Elements in row-major order.
+    -> Maybe (Matrix a)
+    -- ^ A matrix, or 'Nothing' for a negative dimension or an incorrect length.
 fromVector r c v
     | r < 0 || c < 0 = Nothing
     | toInteger (V.length v) /= toInteger r * toInteger c = Nothing
@@ -117,16 +118,16 @@ An empty list is valid whenever at least one dimension is zero.
 >>> fmap toList (fromList 2 2 [1, 2, 3, 4 :: Int])
 Just [1,2,3,4]
 -}
-fromList ::
-    (V.Unbox a) =>
-    -- | Number of rows.
-    Int ->
-    -- | Number of columns.
-    Int ->
-    -- | Finite list, with the first row first.
-    [a] ->
-    -- | A matrix with exactly the requested shape on success.
-    Maybe (Matrix a)
+fromList
+    :: (V.Unbox a)
+    => Int
+    -- ^ Number of rows.
+    -> Int
+    -- ^ Number of columns.
+    -> [a]
+    -- ^ Finite list, with the first row first.
+    -> Maybe (Matrix a)
+    -- ^ A matrix with exactly the requested shape on success.
 fromList r c xs
     | r < 0 || c < 0 = Nothing
     | toInteger (length xs) /= toInteger r * toInteger c = Nothing
@@ -140,16 +141,16 @@ toList (Matrix (MatrixView r c ix) xs) =
 {- | Generate elements in row-major order. A negative dimension or an area
 that exceeds 'Int' raises an error. Empty shapes never demand the sampler.
 -}
-generate ::
-    (V.Unbox a) =>
-    -- | Number of rows.
-    Int ->
-    -- | Number of columns.
-    Int ->
-    -- | Compute one element at a zero-based pixel position.
-    (PixelPos -> a) ->
-    -- | A matrix of the requested dimensions.
-    Matrix a
+generate
+    :: (V.Unbox a)
+    => Int
+    -- ^ Number of rows.
+    -> Int
+    -- ^ Number of columns.
+    -> (PixelPos -> a)
+    -- ^ Compute one element at a zero-based pixel position.
+    -> Matrix a
+    -- ^ A matrix of the requested dimensions.
 generate r c f
     | r < 0 || c < 0 = error "Data.Matrix.generate: negative dimension"
     | toInteger r * toInteger c > toInteger (maxBound :: Int) =
@@ -191,15 +192,15 @@ transpose (Matrix v xs) = Matrix (transposeView v) xs
 {- | Share the source vector and make the requested origin local @(0, 0)@.
 A rectangle may end exactly at the bottom or right edge.
 -}
-subMatrix ::
-    -- | Zero-based top-left position relative to the current view.
-    PixelPos ->
-    -- | Positive (height, width) of the crop.
-    Shape ->
-    -- | Source matrix, possibly cropped or transposed.
-    Matrix a ->
-    -- | A view, or 'Nothing' for an empty or out-of-bounds rectangle.
-    Maybe (Matrix a)
+subMatrix
+    :: PixelPos
+    -- ^ Zero-based top-left position relative to the current view.
+    -> Shape
+    -- ^ Positive (height, width) of the crop.
+    -> Matrix a
+    -- ^ Source matrix, possibly cropped or transposed.
+    -> Maybe (Matrix a)
+    -- ^ A view, or 'Nothing' for an empty or out-of-bounds rectangle.
 subMatrix origin size (Matrix v xs) = do
     cropped <- cropView origin size v
     pure (Matrix cropped xs)
@@ -229,19 +230,29 @@ mapRows = mapRowsWith "Data.Matrix.mapRows"
 
 -- Rebuild a compact layout for the transformed values. Validate each
 -- row separately so that 'unsafeAt' is safe at every logical position.
-mapRowsWith :: (V.Unbox a, V.Unbox b) => String -> (V.Vector a -> V.Vector b) -> Matrix a -> Matrix b
+mapRowsWith
+    :: (V.Unbox a, V.Unbox b) => String -> (V.Vector a -> V.Vector b) -> Matrix a -> Matrix b
 mapRowsWith caller f m
     | h == 0 || w == 0 = Matrix layout V.empty
     | otherwise = Matrix layout (V.concat (map transform [0 .. h - 1]))
-  where
-    h = rows m
-    w = cols m
-    layout = rowMajorView h w
-    transform i =
-        let result = f (unsafeRow m i)
-         in if V.length result == w
-                then result
-                else error (caller ++ ": expected length " ++ show w ++ ", got " ++ show (V.length result) ++ " at index " ++ show i)
+    where
+        h = rows m
+        w = cols m
+        layout = rowMajorView h w
+        transform i =
+            let result = f (unsafeRow m i)
+             in if V.length result == w
+                    then result
+                    else
+                        error
+                            ( caller
+                                ++ ": expected length "
+                                ++ show w
+                                ++ ", got "
+                                ++ show (V.length result)
+                                ++ " at index "
+                                ++ show i
+                            )
 
 -- | Transform each column from top to bottom with the checks of 'mapRows'.
 mapCols :: (V.Unbox a, V.Unbox b) => (V.Vector a -> V.Vector b) -> Matrix a -> Matrix b

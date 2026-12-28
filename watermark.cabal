@@ -1,4 +1,14 @@
-cabal-version:   3.16
+cabal-version:   3.14
+
+synopsis: Digital image watermarking in Haskell
+description:
+    A library for embedding and extracting digital watermarks
+    in images using frequency-domain transformations and
+    quantization-based techniques.
+category: Graphics
+homepage: https://github.com/g7xcy/Watermark
+bug-reports: https://github.com/g7xcy/Watermark/issue
+
 name:            watermark
 version:         0.1.0.0
 license:         NONE
@@ -7,6 +17,9 @@ maintainer:      72713928+g7xcy@users.noreply.github.com
 build-type:      Simple
 extra-doc-files: README.md, doc/modules/*.md, doc/algorithms/*.md, doc/tests/*.md
 
+source-repository head
+    type: git
+    location: https://github.com/g7xcy/Watermark.git
 common warnings
     ghc-options: -Wall
 

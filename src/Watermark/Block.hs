@@ -65,8 +65,10 @@ extractBlock :: BlockConfig -> Matrix Double -> Maybe Bit
 extractBlock config samples
     | shape samples /= extent (carrierSize config) = Nothing
     | otherwise =
-        let extractFromCoefficient :: Double -> Bit
+        let
+            extractFromCoefficient :: Double -> Bit
             extractFromCoefficient = extractBit (blockStep config)
             coefficient :: Maybe Double
             coefficient = coefficientAt (blockFrequency config) samples
-         in fmap extractFromCoefficient coefficient
+         in
+            fmap extractFromCoefficient coefficient

@@ -32,9 +32,10 @@ module Signal.Transform.DCT2D (
 ) where
 
 import Data.Matrix (Matrix, mapCols, mapRows)
+import Signal.Transform.DCT (dct, dctBasis, idct)
+
 import qualified Data.Matrix as M
 import qualified Data.Vector.Unboxed as V
-import Signal.Transform.DCT (dct, dctBasis, idct)
 
 {- | Two-dimensional DCT-II with the convention of "Signal.Transform.DCT".
 For an @h × w@ matrix @X@, the result is @C_h X transpose(C_w)@.

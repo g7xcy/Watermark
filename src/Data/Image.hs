@@ -31,8 +31,9 @@ import Data.BlockView (PixelPos)
 import Data.Color (ColorModel, RGB (..), splitChannels)
 import Data.Foldable (toList)
 import Data.Kind (Type)
-import qualified Data.Matrix as M
 import Data.Vector.Unboxed (Unbox)
+
+import qualified Data.Matrix as M
 
 {- | A plane reports (height, width) and returns Nothing outside its bounds.
 The storage backend determines which sample types it supports.
@@ -87,26 +88,28 @@ Supply at least one channel. The 'Functor' constraint cannot enforce this.
 Both dimensions must be nonnegative and their product must fit in an 'Int'.
 A zero dimension preserves the other dimension and no sampler is evaluated.
 -}
-generateImage ::
-    (Functor color, Unbox a) =>
-    -- | Height in rows.
-    Int ->
-    -- | Width in columns.
-    Int ->
-    -- | One sampler per channel, each taking the same local coordinates.
-    color ((Int, Int) -> a) ->
-    -- | An image with one newly generated matrix per channel.
-    ImageOfMatrix color a
+generateImage
+    :: (Functor color, Unbox a)
+    => Int
+    -- ^ Height in rows.
+    -> Int
+    -- ^ Width in columns.
+    -> color ((Int, Int) -> a)
+    -- ^ One sampler per channel, each taking the same local coordinates.
+    -> ImageOfMatrix color a
+    -- ^ An image with one newly generated matrix per channel.
 generateImage h w fs = ImageOf h w (fmap generatePlane fs)
-  where
-    generatePlane f = M.generate h w (\(M.PixelPos pos) -> f pos)
+    where
+        generatePlane f = M.generate h w (\(M.PixelPos pos) -> f pos)
 
 {- | Assemble existing planes without copying their samples. Return 'Nothing'
 for an empty collection, a negative dimension or a shape mismatch.
 Equal areas alone are insufficient. A 2×3 plane and a 3×2 plane cannot
 share a pixel coordinate system. Matching 0×3 planes are valid.
 -}
-fromChannels :: (Foldable (color :: Type -> Type), Plane (plane :: Type -> Type) a) => color (plane a) -> Maybe (ImageOf plane color a)
+fromChannels
+    :: (Foldable (color :: Type -> Type), Plane (plane :: Type -> Type) a)
+    => color (plane a) -> Maybe (ImageOf plane color a)
 fromChannels planes =
     case toList planes of
         [] -> Nothing
@@ -114,30 +117,32 @@ fromChannels planes =
             | h >= 0 && w >= 0 && all ((== dims) . planeShape) rest ->
                 Just (ImageOf h w planes)
             | otherwise -> Nothing
-          where
-            dims@(h, w) = planeShape p
+            where
+                dims@(h, w) = planeShape p
 
 {- | Combine red, green and blue matrix views using 'fromChannels'.
 Each matrix may have its own offset and stride.
 -}
-fromRGB ::
-    (Unbox a) =>
-    -- | Red plane.
-    M.Matrix a ->
-    -- | Green plane.
-    M.Matrix a ->
-    -- | Blue plane.
-    M.Matrix a ->
-    -- | An RGB image, or 'Nothing' if the logical shapes differ.
-    Maybe (ImageOfMatrix RGB a)
+fromRGB
+    :: (Unbox a)
+    => M.Matrix a
+    -- ^ Red plane.
+    -> M.Matrix a
+    -- ^ Green plane.
+    -> M.Matrix a
+    -- ^ Blue plane.
+    -> Maybe (ImageOfMatrix RGB a)
+    -- ^ An RGB image, or 'Nothing' if the logical shapes differ.
 fromRGB r g b = fromChannels (RGB r g b)
 
 -- | Apply one validated rectangle to every plane in its own coordinate system.
-unsafeCropChannels :: (Functor color) => PixelPos -> M.Shape -> color (M.Matrix a) -> color (M.Matrix a)
+unsafeCropChannels
+    :: (Functor color) => PixelPos -> M.Shape -> color (M.Matrix a) -> color (M.Matrix a)
 unsafeCropChannels origin size = fmap (M.unsafeSubMatrix origin size)
 
 -- | Check the rectangle on each plane. A single failed crop rejects the entire layout.
-cropChannels :: (Traversable color) => PixelPos -> M.Shape -> color (M.Matrix a) -> Maybe (color (M.Matrix a))
+cropChannels
+    :: (Traversable color) => PixelPos -> M.Shape -> color (M.Matrix a) -> Maybe (color (M.Matrix a))
 cropChannels origin size = traverse (M.subMatrix origin size)
 
 {- | Crop all channels, including alpha, without copying samples.
@@ -149,16 +154,16 @@ pixel @(1, 2)@ corresponds to source pixel @(4, 6)@.
 
 > subImage (M.PixelPos (3, 4)) (M.Shape (2, 3)) img
 -}
-subImage ::
-    (Traversable color) =>
-    -- | Zero-based top-left pixel in the current image.
-    PixelPos ->
-    -- | Requested (height, width). Both must be positive.
-    M.Shape ->
-    -- | Source image with equally sized planes.
-    ImageOfMatrix color a ->
-    -- | A view of the requested size, or 'Nothing' for an invalid rectangle.
-    Maybe (ImageOfMatrix color a)
+subImage
+    :: (Traversable color)
+    => PixelPos
+    -- ^ Zero-based top-left pixel in the current image.
+    -> M.Shape
+    -- ^ Requested (height, width). Both must be positive.
+    -> ImageOfMatrix color a
+    -- ^ Source image with equally sized planes.
+    -> Maybe (ImageOfMatrix color a)
+    -- ^ A view of the requested size, or 'Nothing' for an invalid rectangle.
 subImage origin size@(M.Shape (h, w)) (ImageOf _ _ _channels) = do
     cropped <- cropChannels origin size _channels
     pure (ImageOf h w cropped)
@@ -172,16 +177,16 @@ subImage origin size@(M.Shape (h, w)) (ImageOf _ _ _channels) = do
 The result shares each plane's storage. An invalid rectangle can expose
 hidden samples or fail on a later read. Use 'subImage' for unchecked input.
 -}
-unsafeSubImage ::
-    (Functor color) =>
-    -- | Zero-based top-left pixel relative to the current image.
-    PixelPos ->
-    -- | Validated (height, width), including any clipping at block edges.
-    M.Shape ->
-    -- | Source image.
-    ImageOfMatrix color a ->
-    -- | A view whose dimensions and plane shapes equal the supplied extent.
-    ImageOfMatrix color a
+unsafeSubImage
+    :: (Functor color)
+    => PixelPos
+    -- ^ Zero-based top-left pixel relative to the current image.
+    -> M.Shape
+    -- ^ Validated (height, width), including any clipping at block edges.
+    -> ImageOfMatrix color a
+    -- ^ Source image.
+    -> ImageOfMatrix color a
+    -- ^ A view whose dimensions and plane shapes equal the supplied extent.
 unsafeSubImage origin size@(M.Shape (h, w)) (ImageOf _ _ _channels) = ImageOf h w (unsafeCropChannels origin size _channels)
 
 {- | Read all channels at a zero-based @(row, column)@ using 'unsafeSampleAt'.
@@ -197,13 +202,15 @@ unsafePixelAt img pos = fmap (`unsafeSampleAt` pos) (channels img)
 {- | Read a zero-based @(row, column)@ across all channels. Return 'Nothing'
 if any plane lacks that position, including when either image axis is empty.
 -}
-pixelAt :: (Traversable color, Plane plane a) => ImageOf plane color a -> (Int, Int) -> Maybe (color a)
+pixelAt
+    :: (Plane plane a, Traversable color) => ImageOf plane color a -> (Int, Int) -> Maybe (color a)
 pixelAt img pos = traverse (`sampleAt` pos) (channels img)
 
 {- | Apply a scalar function to every channel, including alpha if present.
 This changes sample values or precision, not the color model.
 -}
-mapImage :: (Functor color, Unbox a, Unbox b) => (a -> b) -> ImageOfMatrix color a -> ImageOfMatrix color b
+mapImage
+    :: (Functor color, Unbox a, Unbox b) => (a -> b) -> ImageOfMatrix color a -> ImageOfMatrix color b
 mapImage f (ImageOf h w planes) = ImageOf h w (fmap (M.mapMatrix f) planes)
 
 {- | Transform whole pixels while preserving the logical height and width.
@@ -221,8 +228,12 @@ For every valid position @pos@:
 For example, @mapPixel (\(RGB r g b) -> RGB b g r) img@ swaps red and blue.
 An empty image keeps both dimensions without evaluating the mapping function.
 -}
-mapPixel :: (Functor colorA, ColorModel colorB, Plane plane a, Unbox b) => (colorA a -> colorB b) -> ImageOf plane colorA a -> ImageOfMatrix colorB b
+mapPixel
+    :: (ColorModel colorB, Functor colorA, Plane plane a, Unbox b)
+    => (colorA a -> colorB b) -> ImageOf plane colorA a -> ImageOfMatrix colorB b
 mapPixel f img =
-    let pixel = f . unsafePixelAt img
+    let
+        pixel = f . unsafePixelAt img
         samplers = splitChannels pixel
-     in generateImage (height img) (width img) samplers
+     in
+        generateImage (height img) (width img) samplers
