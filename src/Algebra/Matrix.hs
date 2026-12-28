@@ -7,6 +7,7 @@ module Algebra.Matrix (
 ) where
 
 import Data.Matrix (Matrix, PixelPos (..), cols, rows, shape, unsafeAt)
+
 import qualified Data.Vector.Unboxed as V
 
 {- | Sum of corresponding entrywise products, with independent logical
@@ -36,11 +37,11 @@ frobeniusWith :: (Num a, V.Unbox a) => Matrix a -> (PixelPos -> a) -> a
 frobeniusWith x sample
     | h == 0 || w == 0 = 0
     | otherwise = foldl' addRow 0 [0 .. h - 1]
-  where
-    h = rows x
-    w = cols x
-    addRow acc i = foldl' (addCell i) acc [0 .. w - 1]
-    addCell i acc j =
-        let p = PixelPos (i, j)
-         in acc + unsafeAt x p * sample p
+    where
+        h = rows x
+        w = cols x
+        addRow acc i = foldl' (addCell i) acc [0 .. w - 1]
+        addCell i acc j =
+            let p = PixelPos (i, j)
+             in acc + unsafeAt x p * sample p
 {-# INLINE frobeniusWith #-}

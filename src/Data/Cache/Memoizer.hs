@@ -22,15 +22,15 @@ A rejected key goes directly to the original function. For a grid,
 reject an invalid column before flattening so that it cannot alias
 the first column of the next row.
 -}
-adaptMemoizer ::
-    -- | Encode a key, returning 'Nothing' to bypass the cache.
-    (k -> Maybe i) ->
-    -- | Recover the original key for an accepted index.
-    (i -> k) ->
-    -- | Memoization strategy for the index type.
-    Memoizer i a ->
-    -- | Memoization strategy for the original key type.
-    Memoizer k a
+adaptMemoizer
+    :: (k -> Maybe i)
+    -- ^ Encode a key, returning 'Nothing' to bypass the cache.
+    -> (i -> k)
+    -- ^ Recover the original key for an accepted index.
+    -> Memoizer i a
+    -- ^ Memoization strategy for the index type.
+    -> Memoizer k a
+    -- ^ Memoization strategy for the original key type.
 adaptMemoizer encode decode memo f =
     let cached = memo (f . decode)
      in \k -> maybe (f k) cached (encode k)

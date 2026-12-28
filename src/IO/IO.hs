@@ -6,11 +6,12 @@ module IO.IO (
     writePngRGBA8,
 ) where
 
-import qualified Codec.Picture as JP
 import Data.Color (RGB, RGBA)
 import Data.Image (ImageOfMatrix, height, width)
 import Data.Word (Word8)
 import IO.Codec.JuicyPixels (decodeRGB8, decodeRGBA8, toRGB8, toRGBA8)
+
+import qualified Codec.Picture as JP
 
 {- | Read an image by file content and accept only RGB8 pixels.
 File and decoding errors reported by JuicyPixels pass through as 'Left'.

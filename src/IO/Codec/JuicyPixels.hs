@@ -68,11 +68,12 @@ module IO.Codec.JuicyPixels (
     toRGBA8,
 ) where
 
-import qualified Codec.Picture as JP
 import Data.Color (ColorModel, RGB (RGB), RGBA, WithAlpha (WithAlpha), splitChannels)
 import Data.Image (ImageOfMatrix, generateImage, height, unsafePixelAt, width)
 import Data.Vector.Unboxed (Unbox)
 import Data.Word (Word8)
+
+import qualified Codec.Picture as JP
 
 {- | Decode each packed pixel into a complete color. 'splitChannels' uses
 the projections supplied by 'ColorModel' to give 'generateImage' one
@@ -90,7 +91,9 @@ For every in-bounds position,
 
 > unsafePixelAt (fromJuicyPixels decode img) (y, x) = decode (JP.pixelAt img x y)
 -}
-fromJuicyPixels :: (JP.Pixel pixel, ColorModel color, Unbox sample) => (pixel -> color sample) -> JP.Image pixel -> ImageOfMatrix color sample
+fromJuicyPixels
+    :: (ColorModel color, JP.Pixel pixel, Unbox sample)
+    => (pixel -> color sample) -> JP.Image pixel -> ImageOfMatrix color sample
 fromJuicyPixels decode img@(JP.Image _width _height _) =
     let f (row, col) = decode (JP.pixelAt img col row)
      in generateImage _height _width (splitChannels f)
@@ -109,7 +112,9 @@ For every in-bounds position,
 
 > JP.pixelAt (toJuicyPixels encode img) x y = encode (unsafePixelAt img (y, x))
 -}
-toJuicyPixels :: (JP.Pixel pixel, Functor color, Unbox sample) => (color sample -> pixel) -> ImageOfMatrix color sample -> JP.Image pixel
+toJuicyPixels
+    :: (Functor color, JP.Pixel pixel, Unbox sample)
+    => (color sample -> pixel) -> ImageOfMatrix color sample -> JP.Image pixel
 toJuicyPixels encode img =
     let f x y = encode $ unsafePixelAt img (y, x)
      in JP.generateImage f (width img) (height img)

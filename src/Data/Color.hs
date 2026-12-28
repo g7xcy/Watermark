@@ -60,7 +60,7 @@ instance ColorModel RGB where
 
 instance ColorModel Gray where
     channelSelectors :: Gray (Gray a -> a)
-    channelSelectors = Gray{gray = gray}
+    channelSelectors = Gray {gray = gray}
 
 instance ColorModel YCbCr where
     channelSelectors :: YCbCr (YCbCr a -> a)
@@ -118,7 +118,7 @@ newtype Gray (a :: Type) = Gray
     { gray :: a
     -- ^ Intensity sample or plane.
     }
-    deriving (Eq, Show, Functor, Foldable, Traversable)
+    deriving (Eq, Foldable, Functor, Show, Traversable)
 
 -- | Red, green and blue channels. Traversal visits them in that order.
 data RGB (a :: Type) = RGB
@@ -129,7 +129,7 @@ data RGB (a :: Type) = RGB
     , blue :: a
     -- ^ Blue sample or plane.
     }
-    deriving (Eq, Show, Functor, Foldable, Traversable)
+    deriving (Eq, Foldable, Functor, Show, Traversable)
 
 -- | Luma followed by the blue-difference and red-difference channels.
 data YCbCr (a :: Type) = YCbCr
@@ -140,7 +140,7 @@ data YCbCr (a :: Type) = YCbCr
     , chromaRed :: a
     -- ^ Red-difference chroma (Cr).
     }
-    deriving (Eq, Show, Functor, Foldable, Traversable)
+    deriving (Eq, Foldable, Functor, Show, Traversable)
 
 -- | Keep alpha separate from the color model. Traversal visits it last.
 data WithAlpha (color :: Type -> Type) (a :: Type) = WithAlpha
@@ -149,7 +149,7 @@ data WithAlpha (color :: Type -> Type) (a :: Type) = WithAlpha
     , alpha :: a
     -- ^ Opacity sample or plane. The layout does not prescribe premultiplication.
     }
-    deriving (Eq, Show, Functor, Foldable, Traversable)
+    deriving (Eq, Foldable, Functor, Show, Traversable)
 
 -- | RGB with an additional alpha channel. Traversal order is red, green, blue, alpha.
 type RGBA = WithAlpha RGB

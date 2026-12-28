@@ -50,6 +50,7 @@ import Control.Monad.ST (ST, runST)
 import Data.Bifunctor (bimap)
 import Data.Cache.Memoizer (Memoizer)
 import Data.Matrix (Matrix, PixelPos (..), Shape (..), unsafeSubMatrix)
+
 import qualified Data.Matrix as M
 import qualified Data.Vector.Unboxed as V
 import qualified Data.Vector.Unboxed.Mutable as MV
@@ -119,19 +120,21 @@ starts at (3, 4) and has an actual shape of (2, 3).
 >>> blockRegion (BlockSize 3 4) (Shape (5, 7)) (BlockPos (1, 1))
 (PixelPos (3,4),Shape (2,3))
 -}
-blockRegion ::
-    -- | Nominal block dimensions.
-    BlockSize ->
-    -- | Original matrix dimensions.
-    Shape ->
-    -- | Position in the block grid.
-    BlockPos ->
-    -- | Pixel origin and actual block dimensions.
-    (PixelPos, Shape)
+blockRegion
+    :: BlockSize
+    -- ^ Nominal block dimensions.
+    -> Shape
+    -- ^ Original matrix dimensions.
+    -> BlockPos
+    -- ^ Position in the block grid.
+    -> (PixelPos, Shape)
+    -- ^ Pixel origin and actual block dimensions.
 blockRegion (BlockSize h w) (Shape (r, c)) (BlockPos (i, j)) =
-    let originPos@(originR, originC) = (i * h, j * w)
+    let
+        originPos@(originR, originC) = (i * h, j * w)
         actualShape = zipWithPair min (h, w) (r - originR, c - originC)
-     in (PixelPos originPos, Shape actualShape)
+     in
+        (PixelPos originPos, Shape actualShape)
 
 {- | Build a grid of non-overlapping blocks. Construction and metadata
 access leave the block values unevaluated. If either source dimension
@@ -142,32 +145,35 @@ at @BlockPos (1, 1)@ supplies these arguments to the callback:
 
 > f (PixelPos (3, 4)) (Shape (2, 3))
 -}
-generateBlocks ::
-    {- | Nominal block size in pixels, e.g. @BlockSize 3 4@ for 3 rows
+generateBlocks
+    :: BlockSize
+    {- ^ Nominal block size in pixels, e.g. @BlockSize 3 4@ for 3 rows
     and 4 columns. Both dimensions must be positive.
     -}
-    BlockSize ->
-    -- | Full source dimensions in pixels, e.g. @Shape (height img, width img)@.
-    Shape ->
-    {- | Build one value with @f origin extent@. The t'PixelPos' is the
+    -> Shape
+    -- ^ Full source dimensions in pixels, e.g. @Shape (height img, width img)@.
+    -> (PixelPos -> Shape -> a)
+    {- ^ Build one value with @f origin extent@. The t'PixelPos' is the
     zero-based top-left (row, column) in the source. The t'Shape' is the
     actual (height, width), clipped at the bottom and right edges.
     -}
-    (PixelPos -> Shape -> a) ->
-    {- | A view of the generated values, or an error for a nonpositive
+    -> Either BlockError (BlockView a)
+    {- ^ A view of the generated values, or an error for a nonpositive
     block size, a negative source dimension or an area that overflows 'Int'.
-    -} Either BlockError (BlockView a)
+    -}
 generateBlocks blockShape@(BlockSize h w) sourceShape@(Shape (r, c)) f
     | h <= 0 || w <= 0 = Left (InvalidBlockSize blockShape)
     | r < 0 || c < 0 = Left (InvalidShape sourceShape)
     | toInteger r * toInteger c > toInteger (maxBound :: Int) = Left SizeOverflow
     | otherwise =
         -- Avoid overflowing the numerator in (x + y - 1) div y.
-        let ceilDiv :: Int -> Int -> Int
+        let
+            ceilDiv :: Int -> Int -> Int
             ceilDiv x y = let (_q, _r) = divMod x y in _q + if _r > 0 then 1 else 0
             _gridShape = GridShape (ceilDiv r h, ceilDiv c w)
             _get = uncurry f . blockRegion blockShape sourceShape
-         in Right
+         in
+            Right
                 BlockView
                     { originalShape = sourceShape
                     , blockSize = blockShape
@@ -204,7 +210,7 @@ blockAt (BlockView _ _ (GridShape (r, c)) _get) pos@(BlockPos (i, j))
 index such as @(1, 1)@ even if its first pixel is at @(3, 4)@.
 -}
 imapBlocks :: (BlockPos -> a -> b) -> BlockView a -> BlockView b
-imapBlocks f v = v{get = f <*> get v}
+imapBlocks f v = v {get = f <*> get v}
 
 {- | Wrap the lookup function once. To share a transform, memoize after mapping.
 For a grid memoizer, use @memoizeView (gridCache (gridShape v)) v@.
@@ -212,7 +218,7 @@ Reuse the returned view across lookups. Mapping after memoization
 shares the input blocks but may repeat the transformation.
 -}
 memoizeView :: Memoizer BlockPos a -> BlockView a -> BlockView a
-memoizeView memo v = v{get = memo (get v)}
+memoizeView memo v = v {get = memo (get v)}
 
 {- | Check every block against its expected extent, including partial edges.
 Report the first mismatch in row-major order. Reconstruct the original shape,
@@ -220,7 +226,8 @@ even for empty grids. Avoid recomputing a transformed block for every pixel.
 -}
 reassemble :: (V.Unbox a) => BlockView (Matrix a) -> Either BlockError (Matrix a)
 reassemble view = runST $ do
-    let Shape (rows, cols) = originalShape view
+    let
+        Shape (rows, cols) = originalShape view
         GridShape (r, c) = gridShape view
         positions = liftA2 (curry BlockPos) [0 .. r - 1] [0 .. c - 1]
     target <- MV.new (rows * cols)
@@ -241,32 +248,36 @@ same block on success, or InvalidBlockShape pos expected actual.
 -}
 validateBlock :: BlockView (Matrix a) -> BlockPos -> Either BlockError (PixelPos, Matrix a)
 validateBlock view pos =
-    let (pixelPos, expectedShape) = blockRegion (blockSize view) (originalShape view) pos
+    let
+        (pixelPos, expectedShape) = blockRegion (blockSize view) (originalShape view) pos
         block = get view pos
         actualShape = M.shape block
-     in if actualShape /= expectedShape
+     in
+        if actualShape /= expectedShape
             then Left $ InvalidBlockShape pos expectedShape actualShape
             else Right (pixelPos, block)
 
 -- | Copy a validated block at its pixel origin using the destination row stride.
-writeBlock ::
-    forall a s.
-    (MV.Unbox a) =>
-    -- | Destination buffer for the full matrix.
-    MV.MVector s a ->
-    -- | Number of columns in the destination, used as the row stride.
-    Int ->
-    -- | Top-left destination pixel.
-    PixelPos ->
-    -- | Block already checked against its expected extent.
-    Matrix a ->
-    -- | Write all visible elements into the destination rectangle.
-    ST s ()
+writeBlock
+    :: forall a s
+     . (MV.Unbox a)
+    => MV.MVector s a
+    -- ^ Destination buffer for the full matrix.
+    -> Int
+    -- ^ Number of columns in the destination, used as the row stride.
+    -> PixelPos
+    -- ^ Top-left destination pixel.
+    -> Matrix a
+    -- ^ Block already checked against its expected extent.
+    -> ST s ()
+    -- ^ Write all visible elements into the destination rectangle.
 writeBlock v originCols (PixelPos (blockI, blockJ)) subMatrix =
-    let getIndex :: (Int, Int) -> Int
+    let
+        getIndex :: (Int, Int) -> Int
         getIndex (x, y) = (blockI + x) * originCols + (blockJ + y)
         getValue :: (Int, Int) -> a
         getValue = M.unsafeAt subMatrix . PixelPos
         Shape (i, j) = M.shape subMatrix
         pos = liftA2 (,) [0 .. i - 1] [0 .. j - 1]
-     in forM_ pos (liftA2 (MV.write v) getIndex getValue)
+     in
+        forM_ pos (liftA2 (MV.write v) getIndex getValue)

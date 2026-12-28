@@ -18,14 +18,14 @@ keeps its own mapping to the underlying vector.
 For a 5×7 source and 3×4 blocks, the image at grid position @(1, 1)@
 has size 2×3. Its pixel @(0, 0)@ reads source pixel @(3, 4)@.
 -}
-splitImage ::
-    (Traversable color) =>
-    -- | Nominal block height and width in pixels.
-    BlockSize ->
-    -- | Source image with a common logical shape across channels.
-    ImageOfMatrix color a ->
-    -- | A grid of image views, or the layout error from 'generateBlocks'.
-    Either BlockError (BlockView (ImageOfMatrix color a))
+splitImage
+    :: (Traversable color)
+    => BlockSize
+    -- ^ Nominal block height and width in pixels.
+    -> ImageOfMatrix color a
+    -- ^ Source image with a common logical shape across channels.
+    -> Either BlockError (BlockView (ImageOfMatrix color a))
+    -- ^ A grid of image views, or the layout error from 'generateBlocks'.
 splitImage blockSize img =
     let f origin extent = unsafeSubImage origin extent img
      in generateBlocks blockSize (Shape (height img, width img)) f
@@ -47,12 +47,12 @@ Each output plane retains the original dimensions, including any zero axis.
 'InvalidChannelLayout' means that 'fromChannels' rejected the assembled
 planes after every channel had been reconstructed.
 -}
-reassembleImage ::
-    (ColorModel color, Traversable color, Unbox a) =>
-    -- | Image blocks with the expected extent at each grid position.
-    BlockView (ImageOfMatrix color a) ->
-    -- | An image at the original size, or a block or channel layout error.
-    Either BlockError (ImageOfMatrix color a)
+reassembleImage
+    :: (ColorModel color, Traversable color, Unbox a)
+    => BlockView (ImageOfMatrix color a)
+    -- ^ Image blocks with the expected extent at each grid position.
+    -> Either BlockError (ImageOfMatrix color a)
+    -- ^ An image at the original size, or a block or channel layout error.
 reassembleImage imgView = do
     -- Specialize splitChannels :: (p -> color b) -> color (p -> b)
     -- with p = ImageOfMatrix color a and b = Matrix a.
@@ -64,7 +64,8 @@ reassembleImage imgView = do
     --                           (green . channels)
     --                           (blue . channels)
     -- Each function selects one plane from a single image block.
-    let extractors = splitChannels channels
+    let
+        extractors = splitChannels channels
 
         -- The outer fmap visits the functions in the color layout.
         -- The inner fmap applies one function across the block grid.

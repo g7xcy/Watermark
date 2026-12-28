@@ -37,7 +37,7 @@ jobs:
 
       - name: Setup Haskell
         id: haskell
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
         with:
           ghc-version: ${{ env.GHC_VERSION }}
           cabal-version: ${{ env.CABAL_VERSION }}
@@ -48,6 +48,7 @@ jobs:
           cabal --version
           ghc-pkg check
           test "$(ghc --numeric-version)" = "$GHC_VERSION"
+          test "$(cabal --numeric-version)" = "$CABAL_VERSION"
 
       - name: Generate dependency plan
         run: cabal build all --enable-tests --dry-run
@@ -72,3 +73,57 @@ jobs:
           cabal test watermark-test \
             --test-options=--all \
             --test-show-details=direct
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    env:
+      FOURMOLU_VERSION: '0.19.0.1'
+      FOURMOLU_SHA256: '2c5ccd4be51e72dcbd09468d6e62082fc3a47f5fabdd8c6979729129bc81e755'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Install Fourmolu
+        run: |
+          url="https://github.com/fourmolu/fourmolu/releases/download/v${FOURMOLU_VERSION}/fourmolu-${FOURMOLU_VERSION}-linux-x86_64"
+
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP/bin"
+
+          curl -fsSL --retry 3 "$url" -o fourmolu
+          echo "$FOURMOLU_SHA256  fourmolu" | sha256sum --check
+          chmod +x fourmolu
+
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Fourmolu
+        run: fourmolu --version
+
+      - name: Check formatting
+        run: fourmolu --mode check src app
+
+  lint:
+    name: HLint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Install HLint
+        uses: haskell-actions/hlint-setup@fe9cd1cd1af94a23900c06738e73f6ddb092966a # v2
+        with:
+          version: '3.10'
+
+      - name: Run HLint
+        run: |
+          hlint --version
+          hlint src app

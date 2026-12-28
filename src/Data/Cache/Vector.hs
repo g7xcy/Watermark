@@ -9,6 +9,7 @@ module Data.Cache.Vector (
 
 import Data.BlockView (BlockPos (..), GridShape (..))
 import Data.Cache.Memoizer (Memoizer, adaptMemoizer)
+
 import qualified Data.Vector as V
 
 {- | Share the value for each index in @[0,n)@. For other keys, including
@@ -28,9 +29,9 @@ gridCache (GridShape (r, c)) f
     | r <= 0 || c <= 0 = f
     | toInteger r * toInteger c > toInteger (maxBound :: Int) = f
     | otherwise = adaptMemoizer encode decode (vectorCache (r * c)) f
-  where
-    decode k = BlockPos (divMod k c)
-    encode (BlockPos (i, j))
-        | i < 0 || j < 0 = Nothing
-        | i >= r || j >= c = Nothing
-        | otherwise = Just (i * c + j)
+    where
+        decode k = BlockPos (divMod k c)
+        encode (BlockPos (i, j))
+            | i < 0 || j < 0 = Nothing
+            | i >= r || j >= c = Nothing
+            | otherwise = Just (i * c + j)

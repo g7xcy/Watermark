@@ -65,12 +65,14 @@ extractBit step x =
 -- delta_b = {(2k+b)*delta, where k is an integer, x is a coefficient, and b is a bit}
 nearestGridIndex :: Step -> Bit -> Double -> Integer
 nearestGridIndex step bit x =
-    let b = case bit of
+    let
+        b = case bit of
             Zero -> 0
             One -> 1
         position = 0.5 * (x / stepSize step - fromInteger b)
         k = nearestInteger position
-     in 2 * k + b
+     in
+        2 * k + b
 
 nearestIntegerIndex :: Step -> Double -> Integer
 nearestIntegerIndex step x = nearestInteger (x / stepSize step)
