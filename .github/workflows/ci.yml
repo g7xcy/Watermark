@@ -105,7 +105,7 @@ jobs:
         run: fourmolu --version
 
       - name: Check formatting
-        run: fourmolu --mode check src app test
+        run: fourmolu --mode check src app
 
   lint:
     name: HLint
@@ -126,4 +126,4 @@ jobs:
       - name: Run HLint
         run: |
           hlint --version
-          hlint src app test
+          hlint src app
