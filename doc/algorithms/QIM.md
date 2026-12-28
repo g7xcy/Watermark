@@ -50,10 +50,10 @@ m-\tfrac12\le t<m+\tfrac12
 \iff m=\lfloor t+\tfrac12\rfloor.
 $$
 
-记 $R(t)=\lfloor t+1/2\rfloor$。GHCi 可用下面两行对照 `round` 和本项目的规则。
+记 $R(t)=\lfloor t+1/2\rfloor$。在 GHCi 中用 `toRational` 精确表示输入，再按公式计算，便可对照 `round` 和本项目的规则。
 
 ```haskell
-let ties t = (round t :: Integer, floor (t + 0.5) :: Integer)
+let ties t = (round t :: Integer, floor (toRational t + 1/2) :: Integer)
 map ties ([-1.5,-0.5,0.5,1.5,2.5] :: [Double])
 ```
 
@@ -66,6 +66,33 @@ map ties ([-1.5,-0.5,0.5,1.5,2.5] :: [Double])
 | 2.5 | 2 | 3 |
 
 `round` 平局取偶数。在 $x=-0.75$ 写入 Zero 且 $\Delta=0.25$ 时，$\tilde k=-1.5$，两候选为 −1.00 和 −0.50。本项目选择 −0.50。这也解释了负半轴上“较大”的含义。
+
+### 为什么实际实现不用 `floor (t + 0.5)`
+
+取小于 0.5 且离它最近的 `Double`，在 GHCi 中比较两种计算。
+
+```haskell
+let t = 0.49999999999999994 :: Double
+(t < 0.5, t + 0.5, floor (t + 0.5) :: Integer)
+-- (True,1.0,1)
+floor (toRational t + 1/2) :: Integer
+-- 0
+```
+
+精确的和是 $1-2^{-54}$，恰好位于 1 和它的前一个可表示值之间。按 IEEE 754 默认的就近舍入、平局取偶规则，加法先把这个和舍入为 1。等到 `floor` 执行时，原输入在中点左侧的信息已经丢失。
+
+`nearestInteger` 用 `properFraction` 将有限的 $t$ 拆为 $t=a+r$。整数部分 $a$ 向零截断，余数 $r$ 保留输入的符号，且 $|r|<1$。直接比较余数即可得到
+
+$
+R(t)=
+\begin{cases}
+a-1 & r < -\tfrac12, \\
+a   & -\tfrac12 \le r < \tfrac12, \\
+a+1 & r \ge \tfrac12.
+\end{cases}
+$
+
+例如 $t=-1.5$ 时，$a=-1$、$r=-0.5$，取 $a$ 正好选中较大的整数。这个实现避免了加半格带来的舍入误差。若归一化时的除法已经把输入舍入到中点，后续取整仍会按中点处理。
 
 ## 写入与读取使用不同的坐标
 
