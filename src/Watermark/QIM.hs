@@ -79,4 +79,9 @@ nearestIntegerIndex step x = nearestInteger (x / stepSize step)
 
 -- k - 0.5 <= x < k + 0.5
 nearestInteger :: Double -> Integer
-nearestInteger x = floor (x + 0.5)
+nearestInteger x = f (properFraction x)
+    where
+        f (a, b)
+            | b < (-0.5) = a - 1
+            | b < 0.5 = a
+            | otherwise = a + 1

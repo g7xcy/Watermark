@@ -69,6 +69,21 @@ extractTests =
             forM_ [(0.01999, Zero), (0.02001, One), (-0.01999, Zero), (-0.02001, One)] $
                 \(x, want) -> expect want (extractBit s x)
         )
+    ,
+        ( "extractBit / adjacent floating-point values around midpoints"
+        , do
+            -- A unit step keeps the input unchanged during normalization.
+            s <- step 1
+            forM_
+                [ (0.49999999999999994, Zero)
+                , (0.5, One)
+                , (0.5000000000000001, One)
+                , (-0.49999999999999994, Zero)
+                , (-0.5, Zero)
+                , (-0.5000000000000001, One)
+                ]
+                $ \(x, want) -> expect want (extractBit s x)
+        )
     ]
 
 samples :: (Step -> Bit -> Double -> IO ()) -> IO ()
