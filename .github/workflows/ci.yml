@@ -18,18 +18,36 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
+    env:
+      GHC_VERSION: '9.10.3'
+      CABAL_VERSION: '3.16.1.0'
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
 
+      - name: Cache GHC
+        id: cache-ghc
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: /usr/local/.ghcup/ghc/${{ env.GHC_VERSION }}
+          key: ghc-v1-ubuntu-24.04-${{ runner.arch }}-${{ env.GHC_VERSION }}
+
       - name: Setup Haskell
         id: haskell
         uses: haskell-actions/setup@v2
         with:
-          ghc-version: '9.10.3'
-          cabal-version: '3.16.1.0'
+          ghc-version: ${{ env.GHC_VERSION }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Verify Haskell toolchain
+        run: |
+          ghc --version
+          cabal --version
+          ghc-pkg check
+          test "$(ghc --numeric-version)" = "$GHC_VERSION"
 
       - name: Generate dependency plan
         run: cabal build all --enable-tests --dry-run
