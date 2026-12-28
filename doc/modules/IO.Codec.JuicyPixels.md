@@ -4,6 +4,24 @@
 
 `fromRGB8`、`fromRGBA8` 把 JuicyPixels 的像素拆成平面。`toRGB8`、`toRGBA8` 按逻辑位置重新打包。`decodeRGB8` 和 `decodeRGBA8` 在此基础上检查动态图片的实际像素格式。
 
+## 保留解码后的颜色布局
+
+已有 `JP.DynamicImage` 时，调用 `decodeImage8` 即可。它匹配 `JP.ImageRGB8`、`JP.ImageRGBA8` 和 `JP.ImageYCbCr8`，分别调用对应的 `from…` 函数。只有文件路径时可用 [readImage8](IO.IO.md)。
+
+下面在 `cabal repl lib:watermark` 中构造一张两列一行的 YCbCr8 图。两个色差分量取不同值，方便检查通道顺序。
+
+```haskell
+import qualified Codec.Picture as JP
+import qualified Data.Image as I
+import IO.Codec.JuicyPixels (decodeImage8, fromYCbCr8)
+let packed = JP.generateImage (\x _ -> JP.PixelYCbCr8 (100 + fromIntegral x) 60 180) 2 1
+I.pixelAt (fromYCbCr8 packed) (0, 1)
+let decoded = decodeImage8 (JP.ImageYCbCr8 packed)
+case decoded of { Right (I.YCbCr8 img) -> I.pixelAt img (0, 1); _ -> Nothing }
+```
+
+两次均得到 `Just (YCbCr {luma = 101, chromaBlue = 60, chromaRed = 180})`。`fromYCbCr8` 只把解码后的交错字节拆成三个同形的矩阵。这些矩阵不保存 JPEG 文件原有的色度采样网格或量化 DCT 系数。
+
 ## 检查交错像素和独立平面之间的坐标
 
 在 `cabal repl lib:watermark` 中逐行执行。

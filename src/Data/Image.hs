@@ -12,6 +12,7 @@ to crop every channel without copying samples.
 module Data.Image (
     ImageOf,
     ImageOfMatrix,
+    Image8 (..),
     Plane (..),
     generateImage,
     fromChannels,
@@ -28,10 +29,11 @@ module Data.Image (
 ) where
 
 import Data.BlockView (PixelPos)
-import Data.Color (ColorModel, RGB (..), splitChannels)
+import Data.Color (ColorModel, RGB (..), RGBA, YCbCr, splitChannels)
 import Data.Foldable (toList)
 import Data.Kind (Type)
 import Data.Vector.Unboxed (Unbox)
+import Data.Word (Word8)
 
 import qualified Data.Matrix as M
 
@@ -79,6 +81,15 @@ data ImageOf (plane :: Type -> Type) (color :: Type -> Type) a = ImageOf
 of @ImageOfMatrix RGB Word8@ have type @RGB (M.Matrix Word8)@.
 -}
 type ImageOfMatrix = ImageOf M.Matrix
+
+{- | An 8-bit color image whose layout is known at run time. Matching a
+constructor recovers the corresponding statically typed planes. YCbCr
+samples are bytes, with neutral chroma encoded as 128.
+-}
+data Image8
+    = RGB8 (ImageOfMatrix RGB Word8)
+    | RGBA8 (ImageOfMatrix RGBA Word8)
+    | YCbCr8 (ImageOfMatrix YCbCr Word8)
 
 {- | Build an image of the given height and width from one sampler per channel.
 Each sampler receives zero-based @(row, column)@ coordinates. For example,

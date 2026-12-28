@@ -23,6 +23,7 @@ result >>= \(marked,p) -> extract p marked
 
 第一项返回 `Right 6`，第二项返回 `Right [Zero,One,One,Zero,Zero,One]`。若在列表后再加一位，自动方案将改用更小的块。用 `fmap snd result` 查看实际参数。
 
+- 拿到图片但还不知道像素格式时，可用 [readImage8](doc/modules/IO.IO.md) 自动识别 RGB8、RGBA8 或 YCbCr8。它保留解码后的通道。当前 `embed` 和 `extract` 接收 RGBA8。
 - 想直接处理图片，可读 [PNG 写入与读回实验](doc/algorithms/RoundTrip.md)。
 - 想指定块尺寸和步长，可读 [Watermark.Embedding](doc/modules/Watermark.Embedding.md) 和 [Watermark.Plan](doc/modules/Watermark.Plan.md)。
 - 想观察字节舍入，可在 GHCi 中运行 [Image.Quantization](doc/modules/Image.Quantization.md) 的示例。
@@ -77,7 +78,7 @@ JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位�
 |  | [Image.Block](doc/modules/Image.Block.md) | 按相同矩形切分并重组各通道 |
 |  | [Image.ColorSpace](doc/modules/Image.ColorSpace.md) | 在 RGB 与带符号色差之间转换 |
 |  | [Image.Quantization](doc/modules/Image.Quantization.md) | 区分字节舍入和 QIM 平局规则 |
-|  | [IO.IO](doc/modules/IO.IO.md) | 读入 PNG 并检查图像格式 |
+|  | [IO.IO](doc/modules/IO.IO.md) | 自动识别三种 8 位彩色布局，读写 RGB8 和 RGBA8 PNG |
 |  | [IO.Codec.JuicyPixels](doc/modules/IO.Codec.JuicyPixels.md) | 检查交错像素和独立平面之间的坐标 |
 | 矩阵、视图与缓存 | [Data.Matrix](doc/modules/Data.Matrix.md) | 在转置和裁剪后定位元素 |
 |  | [Data.BlockView](doc/modules/Data.BlockView.md) | 找出右下角残块的实际尺寸 |
@@ -107,9 +108,9 @@ cabal test --test-options=--all --test-show-details=direct
 | [CoefficientSpec](doc/tests/CoefficientSpec.md) | `--coefficient`、`--wm-setup` | 对照完整变换检查单系数操作 |
 | [ColorSpaceSpec](doc/tests/ColorSpaceSpec.md) | `--color` | 验证亮度权重与带符号色差 |
 | [ImageBlockSpec](doc/tests/ImageBlockSpec.md) | `--blocks` | 验证各图像平面使用相同区域 |
-| [ImageIOSpec](doc/tests/ImageIOSpec.md) | `--io` | 检查文件读取失败和写出边界 |
+| [ImageIOSpec](doc/tests/ImageIOSpec.md) | `--io` | 检查自动识别、读取失败和写出边界 |
 | [ImageSpec](doc/tests/ImageSpec.md) | `--image` | 验证投影和像素级变换 |
-| [JuicyPixelsSpec](doc/tests/JuicyPixelsSpec.md) | `--codec` | 验证 RGB8 的布局和坐标转换 |
+| [JuicyPixelsSpec](doc/tests/JuicyPixelsSpec.md) | `--codec` | 验证 RGB8 和 YCbCr8 的通道顺序与坐标转换 |
 | [QuantizationSpec](doc/tests/QuantizationSpec.md) | `--quantization` | 检查字节量化与半值 |
 | [RGBASpec](doc/tests/RGBASpec.md) | `--rgba-codec`、`--rgba-io` | 区分 RGBA 内存布局和文件往返 |
 | [RoundTripSpec](doc/tests/RoundTripSpec.md) | `--roundtrip` | 建立未改动系数时的基准 |

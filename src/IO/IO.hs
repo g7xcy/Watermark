@@ -1,5 +1,7 @@
--- | File I/O for RGB8 and RGBA8 images. Pure layout conversions live in "IO.Codec.JuicyPixels".
+-- | Read 8-bit color images and write RGB8 or RGBA8 PNGs.
 module IO.IO (
+    Image8 (..),
+    readImage8,
     readRGB8,
     writePngRGB8,
     readRGBA8,
@@ -7,11 +9,18 @@ module IO.IO (
 ) where
 
 import Data.Color (RGB, RGBA)
-import Data.Image (ImageOfMatrix, height, width)
+import Data.Image (Image8 (..), ImageOfMatrix, height, width)
 import Data.Word (Word8)
-import IO.Codec.JuicyPixels (decodeRGB8, decodeRGBA8, toRGB8, toRGBA8)
+import IO.Codec.JuicyPixels (decodeImage8, decodeRGB8, decodeRGBA8, toRGB8, toRGBA8)
 
 import qualified Codec.Picture as JP
+
+{- | Read once by content and keep the RGB8, RGBA8 or YCbCr8 layout
+reported by the decoder. Unsupported layouts and read errors return
+'Left'. Use 'readRGB8' or 'readRGBA8' to require one specific layout.
+-}
+readImage8 :: FilePath -> IO (Either String Image8)
+readImage8 = fmap (>>= decodeImage8) . JP.readImage
 
 {- | Read an image by file content and accept only RGB8 pixels.
 File and decoding errors reported by JuicyPixels pass through as 'Left'.

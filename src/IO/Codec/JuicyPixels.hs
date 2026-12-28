@@ -4,10 +4,10 @@ File access belongs to "IO.IO".
 
 == Choosing a conversion
 
-* Given a 'JP.DynamicImage', use 'decodeRGB8' or 'decodeRGBA8' to
-  check the format of an already decoded image.
+* Use 'decodeImage8' to keep the decoded layout, or 'decodeRGB8' and
+  'decodeRGBA8' to require a specific layout.
 * Given a 'JP.Image' with a known pixel type, use 'fromRGB8' or
-  'fromRGBA8' to separate its channels.
+  'fromRGBA8' for RGB with or without alpha, or 'fromYCbCr8' for YCbCr.
 * Given an 'ImageOfMatrix', use 'toRGB8' or 'toRGBA8' to pack its
   visible samples for JuicyPixels.
 
@@ -57,6 +57,9 @@ conversions remains. A conversion that discards alpha cannot recover arbitrary
 RGBA pixels on the return trip.
 -}
 module IO.Codec.JuicyPixels (
+    -- * Detect the pixel layout
+    decodeImage8,
+
     -- * RGB8
     decodeRGB8,
     fromRGB8,
@@ -66,14 +69,39 @@ module IO.Codec.JuicyPixels (
     decodeRGBA8,
     fromRGBA8,
     toRGBA8,
+
+    -- * YCbCr8
+    fromYCbCr8,
 ) where
 
-import Data.Color (ColorModel, RGB (RGB), RGBA, WithAlpha (WithAlpha), splitChannels)
-import Data.Image (ImageOfMatrix, generateImage, height, unsafePixelAt, width)
+import Data.Color (ColorModel, RGB (RGB), RGBA, WithAlpha (WithAlpha), YCbCr (YCbCr), splitChannels)
+import Data.Image (Image8 (..), ImageOfMatrix, generateImage, height, unsafePixelAt, width)
 import Data.Vector.Unboxed (Unbox)
 import Data.Word (Word8)
 
 import qualified Codec.Picture as JP
+
+{- | Preserve the decoded pixel format. Errors identify the unsupported
+layout. No color conversion, alpha synthesis or bit-depth reduction is performed.
+-}
+decodeImage8 :: JP.DynamicImage -> Either String Image8
+decodeImage8 image = case image of
+    JP.ImageRGB8 img -> Right (RGB8 (fromRGB8 img))
+    JP.ImageRGBA8 img -> Right (RGBA8 (fromRGBA8 img))
+    JP.ImageYCbCr8 img -> Right (YCbCr8 (fromYCbCr8 img))
+    JP.ImageY8 _ -> unsupported "Y8"
+    JP.ImageY16 _ -> unsupported "Y16"
+    JP.ImageY32 _ -> unsupported "Y32"
+    JP.ImageYF _ -> unsupported "YF"
+    JP.ImageYA8 _ -> unsupported "YA8"
+    JP.ImageYA16 _ -> unsupported "YA16"
+    JP.ImageRGB16 _ -> unsupported "RGB16"
+    JP.ImageRGBF _ -> unsupported "RGBF"
+    JP.ImageRGBA16 _ -> unsupported "RGBA16"
+    JP.ImageCMYK8 _ -> unsupported "CMYK8"
+    JP.ImageCMYK16 _ -> unsupported "CMYK16"
+    where
+        unsupported fmt = Left ("Unsupported pixel format " ++ fmt ++ ". Expected RGB8, RGBA8 or YCbCr8.")
 
 {- | Decode each packed pixel into a complete color. 'splitChannels' uses
 the projections supplied by 'ColorModel' to give 'generateImage' one
@@ -136,12 +164,7 @@ Preserve all three channels and both dimensions, including zero extents.
 >   where JP.PixelRGB8 r g b = JP.pixelAt img col row
 -}
 fromRGB8 :: JP.Image JP.PixelRGB8 -> ImageOfMatrix RGB Word8
-fromRGB8 =
-    let
-        fromPixelRGB8 :: JP.PixelRGB8 -> RGB Word8
-        fromPixelRGB8 (JP.PixelRGB8 r g b) = RGB r g b
-     in
-        fromJuicyPixels fromPixelRGB8
+fromRGB8 = fromJuicyPixels $ \(JP.PixelRGB8 r g b) -> RGB r g b
 
 {- | Export the logical pixels of each plane, including cropped and transposed views.
 JuicyPixels requests only in-bounds @(x, y)@ positions. Swapping them to
@@ -152,12 +175,7 @@ The result has the same width and height as the input.
 >   where RGB r g b = unsafePixelAt img (y, x)
 -}
 toRGB8 :: ImageOfMatrix RGB Word8 -> JP.Image JP.PixelRGB8
-toRGB8 =
-    let
-        toPixelRGB8 :: RGB Word8 -> JP.PixelRGB8
-        toPixelRGB8 (RGB r g b) = JP.PixelRGB8 r g b
-     in
-        toJuicyPixels toPixelRGB8
+toRGB8 = toJuicyPixels $ \(RGB r g b) -> JP.PixelRGB8 r g b
 
 {- | Accept only 'JP.ImageRGBA8'. Return a nonempty error message for any
 other constructor, including RGB8 and RGBA16. Preserve all four bytes,
@@ -177,12 +195,7 @@ the shape of empty images and keep RGB independent of opacity.
 >   where JP.PixelRGBA8 r g b a = JP.pixelAt img col row
 -}
 fromRGBA8 :: JP.Image JP.PixelRGBA8 -> ImageOfMatrix RGBA Word8
-fromRGBA8 =
-    let
-        fromPixelRGBA8 :: JP.PixelRGBA8 -> RGBA Word8
-        fromPixelRGBA8 (JP.PixelRGBA8 r g b a) = WithAlpha (RGB r g b) a
-     in
-        fromJuicyPixels fromPixelRGBA8
+fromRGBA8 = fromJuicyPixels $ \(JP.PixelRGBA8 r g b a) -> WithAlpha (RGB r g b) a
 
 {- | Pack the visible samples in red, green, blue, alpha order.
 Respect each plane's logical offset and stride, including cropped and
@@ -192,9 +205,8 @@ transposed views. Preserve both dimensions when either one is zero.
 >   where WithAlpha (RGB r g b) a = unsafePixelAt img (y, x)
 -}
 toRGBA8 :: ImageOfMatrix RGBA Word8 -> JP.Image JP.PixelRGBA8
-toRGBA8 =
-    let
-        toPixelRGBA8 :: RGBA Word8 -> JP.PixelRGBA8
-        toPixelRGBA8 (WithAlpha (RGB r g b) a) = JP.PixelRGBA8 r g b a
-     in
-        toJuicyPixels toPixelRGBA8
+toRGBA8 = toJuicyPixels $ \(WithAlpha (RGB r g b) a) -> JP.PixelRGBA8 r g b a
+
+-- | Split decoded Y, Cb and Cr bytes into planes without a round trip through RGB.
+fromYCbCr8 :: JP.Image JP.PixelYCbCr8 -> ImageOfMatrix YCbCr Word8
+fromYCbCr8 = fromJuicyPixels $ \(JP.PixelYCbCr8 y cb cr) -> YCbCr y cb cr

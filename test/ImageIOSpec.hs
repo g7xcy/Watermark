@@ -3,11 +3,12 @@ module ImageIOSpec (tests, withImageFile) where
 import qualified Codec.Picture as JP
 import Control.Exception (bracket, finally)
 import Control.Monad (forM_, unless, when)
-import Data.Color (RGB (..))
+import qualified Data.ByteString.Lazy as BL
+import Data.Color (RGB (..), WithAlpha (..), YCbCr (..))
 import qualified Data.Image as I
 import qualified Data.Matrix as M
 import Data.Word (Word8)
-import IO.IO (readRGB8, writePngRGB8)
+import IO.IO (Image8 (..), readImage8, readRGB8, readRGBA8, writePngRGB8)
 import System.Directory (getTemporaryDirectory, removeFile)
 import System.FilePath ((</>))
 import System.IO (hClose, openBinaryTempFile)
@@ -39,19 +40,83 @@ packed = JP.generateImage pixel 3 2
         n = fromIntegral (10 * y + x)
 
 checkRead :: FilePath -> IO ()
-checkRead path = do
-    img <- readRGB8 path >>= either fail pure
+checkRead path = readRGB8 path >>= either fail checkRGB
+
+checkRGB :: I.ImageOfMatrix RGB Word8 -> IO ()
+checkRGB img = do
     expect (2, 3) (I.height img, I.width img)
     expect
         (RGB [0, 1, 2, 10, 11, 12] [100, 101, 102, 110, 111, 112] [255, 254, 253, 245, 244, 243])
         (fmap M.toList (I.channels img))
 
+expectFailure :: Either String a -> IO ()
+expectFailure (Left msg) = when (null msg) (fail "empty error message")
+expectFailure (Right _) = fail "unexpectedly accepted image"
+
 expectReadFailure :: FilePath -> IO ()
-expectReadFailure path = do
-    result <- readRGB8 path
-    case result of
-        Left msg -> when (null msg) (fail "empty error message")
-        Right _ -> fail "unexpected RGB8 image"
+expectReadFailure path = readRGB8 path >>= expectFailure
+
+-- JPEG is lossy. Compare with the JPEG decoder's output, not the encoder's input.
+checkJpeg :: FilePath -> IO ()
+checkJpeg path = do
+    let pixel x y =
+            JP.PixelYCbCr8 (fromIntegral (10 * y + x)) (60 + fromIntegral x) (180 + fromIntegral y)
+    BL.writeFile path (JP.encodeJpegAtQuality 93 (JP.generateImage pixel 11 7))
+    JP.ImageYCbCr8 reference <- JP.readJpeg path >>= either fail pure
+    YCbCr8 img <- readImage8 path >>= either fail pure
+    expect (7, 11) (I.height img, I.width img)
+    forM_ [(x, y) | y <- [0 .. 6], x <- [0 .. 10]] $ \(x, y) -> do
+        let JP.PixelYCbCr8 l cb cr = JP.pixelAt reference x y
+        expect (Just (YCbCr l cb cr)) (I.pixelAt img (y, x))
+    readRGB8 path >>= expectFailure
+    readRGBA8 path >>= expectFailure
+
+autoReadTests :: [(String, IO ())]
+autoReadTests =
+    [
+        ( "readImage8 / detects RGB8 by content despite a JPEG extension"
+        , withImageFile "watermark.jpg" $ \path -> do
+            JP.writePng path packed
+            RGB8 img <- readImage8 path >>= either fail pure
+            checkRGB img
+        )
+    ,
+        ( "readImage8 / preserves RGBA8 including hidden RGB at zero alpha"
+        , withImageFile "watermark.png" $ \path -> do
+            let pixel x _ = JP.PixelRGBA8 17 34 51 (fromIntegral x * 127)
+            JP.writePng path (JP.generateImage pixel 3 1)
+            RGBA8 img <- readImage8 path >>= either fail pure
+            expect (1, 3) (I.height img, I.width img)
+            expect
+                (WithAlpha (RGB [17, 17, 17] [34, 34, 34] [51, 51, 51]) [0, 127, 254])
+                (fmap M.toList (I.channels img))
+        )
+    , ("readImage8 / JPEG keeps decoded Y, Cb and Cr bytes", withImageFile "watermark.bin" checkJpeg)
+    ,
+        ( "readImage8 / refuses grayscale"
+        , withImageFile "watermark.png" $ \path -> do
+            JP.writePng path (JP.generateImage (\_ _ -> 128 :: Word8) 1 1)
+            readImage8 path >>= expectFailure
+        )
+    ,
+        ( "readImage8 / refuses to truncate RGB16"
+        , withImageFile "watermark.png" $ \path -> do
+            JP.writePng path (JP.generateImage (\_ _ -> JP.PixelRGB16 257 1023 65535) 1 1)
+            readImage8 path >>= expectFailure
+        )
+    ,
+        ( "readImage8 / malformed data returns Left"
+        , withImageFile "watermark.png" $ \path -> do
+            writeFile path "invalid"
+            readImage8 path >>= expectFailure
+        )
+    ,
+        ( "readImage8 / missing file returns Left"
+        , withImageFile "watermark.png" $ \path -> do
+            removeFile path
+            readImage8 path >>= expectFailure
+        )
+    ]
 
 -- A PNG-specific decoder checks the file format independently of readRGB8.
 checkPng :: FilePath -> JP.Image JP.PixelRGB8 -> IO ()
@@ -67,7 +132,10 @@ checkPng path expected = do
         _ -> fail "expected an 8-bit RGB PNG"
 
 tests :: [(String, IO ())]
-tests =
+tests = autoReadTests ++ rgbTests
+
+rgbTests :: [(String, IO ())]
+rgbTests =
     [
         ( "readRGB8 / PNG preserves dimensions and all three planes"
         , withImageFile "watermark.png" $ \path -> JP.writePng path packed >> checkRead path
