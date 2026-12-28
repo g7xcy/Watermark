@@ -4,6 +4,8 @@
 
 `ImageOf plane color a` 将一个颜色布局中的每个字段换成同形平面。`Plane` 提供尺寸与取样，`ImageOfMatrix` 固定平面为矩阵。`fromChannels` 和 `fromRGB` 检查形状，`generateImage` 按通道提供坐标函数。
 
+`Image8` 把运行时识别的布局限定为三种。对 [readImage8](IO.IO.md) 的成功结果做模式匹配，`RGB8 img`、`RGBA8 img`、`YCbCr8 img` 分别给出相应颜色布局的 `ImageOfMatrix`，每个样本都是 `Word8`。可以在每个分支中继续使用下面的逐样本或逐像素操作。
+
 ## 在逐样本映射与逐像素映射之间选择
 
 在 `cabal repl lib:watermark` 中逐行执行。
