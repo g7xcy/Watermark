@@ -24,6 +24,7 @@ import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import qualified TransformSpec
 import qualified Watermark.BlockSpec as WB
+import qualified Watermark.PayloadSpec as Payload
 import qualified Watermark.PipelineSpec as Pipeline
 import qualified Watermark.PlanSpec as PlanSpec
 import qualified Watermark.PngSpec as WP
@@ -391,7 +392,7 @@ main = do
         coefficients = CoefficientSpec.readTests ++ CoefficientSpec.editTests
         qim = WQ.embedTests ++ WQ.extractTests ++ WQ.laws
         redundancy = WR.majorityTests ++ WR.encodeTests ++ WR.decodeTests ++ WR.laws
-        watermark = setup ++ coefficients ++ qim ++ WB.tests ++ WP.tests ++ redundancy
+        watermark = setup ++ coefficients ++ qim ++ WB.tests ++ WP.tests ++ redundancy ++ Payload.tests
         completed = previous ++ AlgebraSpec.tests ++ setup ++ qim ++ CoefficientSpec.readTests
         groups =
             [ ("--algebra", AlgebraSpec.tests)
@@ -408,6 +409,12 @@ main = do
             , ("--encode-repeated", WR.encodeTests)
             , ("--decode-repeated", WR.decodeTests)
             , ("--redundancy", redundancy)
+            , ("--bytes-to-bits", Payload.bytesToBitsTests)
+            , ("--bits-to-bytes", Payload.bitsToBytesTests)
+            , ("--encode-text", Payload.encodeTests)
+            , ("--decode-text", Payload.decodeTests)
+            , ("--payload-e2e", Payload.endToEnd)
+            , ("--payload", Payload.tests)
             , ("--wm-block", WB.tests)
             , ("--wm-png", WP.tests)
             , ("--watermark", watermark)
@@ -418,7 +425,7 @@ main = do
             ] ++ exercises
     tests <- case args of
         [] -> do
-            putStrLn "Use --test-options=--all to include coefficient editing, block, PNG and redundancy exercises."
+            putStrLn "Use --test-options=--all to include coefficient editing, block, PNG, redundancy and payload exercises."
             pure completed
         ["--baseline"] -> pure baseline
         ["--next"] -> pure next

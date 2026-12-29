@@ -12,4 +12,6 @@ cabal test --test-options=--all --test-show-details=direct
 
 ## 如何定位失败
 
-只跑 `--baseline` 可查看基础模块，`--next` 覆盖图像与变换扩展，`--watermark` 覆盖水印组，其中 `--redundancy` 可单独检查[重复编码与表决](Watermark.RedundancySpec.md)。无参数运行没有覆盖全部编辑、分块和冗余编码用例，最终验收请使用 `--all`。
+只跑 `--baseline` 可查看基础模块，`--next` 覆盖图像与变换扩展，`--watermark` 覆盖水印组，其中 `--redundancy` 可单独检查[重复编码与表决](Watermark.RedundancySpec.md)。
+
+用 `--payload` 检查[字节与文本载荷](Watermark.PayloadSpec.md)，用 `--payload-e2e` 单独验证 PNG 读回后擦掉一个副本的情况。无参数运行没有覆盖所有测试组，最终验收请使用 `--all`。

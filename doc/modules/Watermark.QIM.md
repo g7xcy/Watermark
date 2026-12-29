@@ -4,6 +4,8 @@
 
 `mkStep` 验证有限正步长，`stepSize` 取出其数值。`embedBit` 在目标奇偶格点中找最近点。`extractBit` 在全部格点中判定最近点的奇偶性。
 
+`fromBool` 将 `False`、`True` 分别转换为 `Zero`、`One`，`toBool` 做逆转换。[Watermark.Payload](Watermark.Payload.md) 用这对函数在布尔值和水印比特之间转换。
+
 ## 写入一个比特并验证读取结果
 
 在 `cabal repl lib:watermark` 中逐行执行。

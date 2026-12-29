@@ -17,6 +17,8 @@ module Watermark.QIM (
     stepSize,
     embedBit,
     extractBit,
+    fromBool,
+    toBool,
 ) where
 
 -- | Label of an even or odd grid index, respectively.
@@ -85,3 +87,11 @@ nearestInteger x = f (properFraction x)
             | b < (-0.5) = a - 1
             | b < 0.5 = a
             | otherwise = a + 1
+
+fromBool :: Bool -> Bit
+fromBool True = One
+fromBool False = Zero
+
+toBool :: Bit -> Bool
+toBool One = True
+toBool Zero = False
