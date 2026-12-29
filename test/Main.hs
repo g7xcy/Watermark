@@ -28,6 +28,7 @@ import qualified Watermark.PipelineSpec as Pipeline
 import qualified Watermark.PlanSpec as PlanSpec
 import qualified Watermark.PngSpec as WP
 import qualified Watermark.QIMSpec as WQ
+import qualified Watermark.RedundancySpec as WR
 
 -- Tests use only the public API. No Eq or Show instance is required for Matrix.
 type Test = (String, IO ())
@@ -389,7 +390,8 @@ main = do
         setup = CoefficientSpec.setup ++ WQ.setup ++ WB.setup ++ WP.setup ++ PlanSpec.tests
         coefficients = CoefficientSpec.readTests ++ CoefficientSpec.editTests
         qim = WQ.embedTests ++ WQ.extractTests ++ WQ.laws
-        watermark = setup ++ coefficients ++ qim ++ WB.tests ++ WP.tests
+        redundancy = WR.majorityTests ++ WR.encodeTests ++ WR.decodeTests ++ WR.laws
+        watermark = setup ++ coefficients ++ qim ++ WB.tests ++ WP.tests ++ redundancy
         completed = previous ++ AlgebraSpec.tests ++ setup ++ qim ++ CoefficientSpec.readTests
         groups =
             [ ("--algebra", AlgebraSpec.tests)
@@ -402,6 +404,10 @@ main = do
             , ("--embed-bit", WQ.embedTests)
             , ("--extract-bit", WQ.extractTests)
             , ("--qim", qim)
+            , ("--majority", WR.majorityTests)
+            , ("--encode-repeated", WR.encodeTests)
+            , ("--decode-repeated", WR.decodeTests)
+            , ("--redundancy", redundancy)
             , ("--wm-block", WB.tests)
             , ("--wm-png", WP.tests)
             , ("--watermark", watermark)
@@ -412,7 +418,7 @@ main = do
             ] ++ exercises
     tests <- case args of
         [] -> do
-            putStrLn "Use --test-options=--all to include coefficient editing, block and PNG exercises."
+            putStrLn "Use --test-options=--all to include coefficient editing, block, PNG and redundancy exercises."
             pure completed
         ["--baseline"] -> pure baseline
         ["--next"] -> pure next
