@@ -37,6 +37,7 @@ result >>= \(marked,p) -> extract p marked
 | 为什么直流项的归一化因子不同？ | [DCT 基、归一化与可分离性](doc/algorithms/DCT.md) |
 | 如何跳过完整频谱，只修改一个系数？ | [单个系数的投影与修改](doc/algorithms/Coefficient.md) |
 | 为什么先减去位值、除以 2，再加半格？ | [从陪集推导 QIM 编解码](doc/algorithms/QIM.md) |
+| 每份副本都有误码，怎样恢复完整消息？ | [重复编码与按位多数表决](doc/algorithms/Repetition.md) |
 | 为什么三档预设的步长随边长增长？ | [步长、失真与自动选参](doc/algorithms/Planning.md) |
 | 误码发生在字节量化阶段还是 PNG 读回阶段？ | [从写入到 PNG 读回](doc/algorithms/RoundTrip.md) |
 
@@ -68,6 +69,7 @@ JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位�
 |  | [Watermark.Plan](doc/modules/Watermark.Plan.md) | 为消息长度选择分块与步长 |
 |  | [Watermark.Block](doc/modules/Watermark.Block.md) | 在完整亮度块中读写一位 |
 |  | [Watermark.QIM](doc/modules/Watermark.QIM.md) | 写入一个比特并验证读取结果 |
+|  | [Watermark.Redundancy](doc/modules/Watermark.Redundancy.md) | 重复整条消息，按原消息位置表决 |
 | 变换与内积 | [Signal.Transform.Coefficient](doc/modules/Signal.Transform.Coefficient.md) | 按旧系数计算新的目标值 |
 |  | [Signal.Transform.DCT2D](doc/modules/Signal.Transform.DCT2D.md) | 选择完整变换或已知增量 |
 |  | [Signal.Transform.DCT](doc/modules/Signal.Transform.DCT.md) | 用一维余弦基分解常量信号 |
@@ -93,7 +95,9 @@ cabal build all
 cabal test --test-options=--all --test-show-details=direct
 ```
 
-默认测试组未包含所有系数编辑、分块和 PNG 测试。完整验收使用 `--all`。想只检查某一组，可将该参数换成下表中的选项。每个选项单独运行。
+默认测试组未包含所有系数编辑、分块、PNG 和冗余编码测试。完整验收使用 `--all`。每个选项单独运行。
+
+用 `--redundancy` 运行[重复编码与多数表决测试](doc/tests/Watermark.RedundancySpec.md)。[按位置收集选票](doc/algorithms/Repetition.md)解释了如何从重复的整条消息恢复各位，以及为什么解码时要保留总份数。
 
 <details>
 <summary>展开测试模块与排错指南</summary>
@@ -119,6 +123,7 @@ cabal test --test-options=--all --test-show-details=direct
 | [Watermark.PlanSpec](doc/tests/Watermark.PlanSpec.md) | `--plan` | 检查容量边界和自动选参 |
 | [Watermark.PngSpec](doc/tests/Watermark.PngSpec.md) | `--wm-setup`、`--wm-png` | 区分字节量化和 PNG 读回 |
 | [Watermark.QIMSpec](doc/tests/Watermark.QIMSpec.md) | `--wm-setup`、`--qim` | 检查正负格点、中点和扰动 |
+| [Watermark.RedundancySpec](doc/tests/Watermark.RedundancySpec.md) | `--redundancy` | 验证副本顺序、误码纠正与平票位置 |
 | [Watermark.Support](doc/tests/Watermark.Support.md) | `--watermark` | 共享数值断言与合成样本 |
 
 </details>

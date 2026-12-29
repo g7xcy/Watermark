@@ -41,6 +41,7 @@ library
         Signal.Transform.DCT
         Signal.Transform.DCT2D
         Watermark.QIM
+        Watermark.Redundancy
         Watermark.Block
         Watermark.Plan
         Watermark.Embedding
@@ -83,6 +84,7 @@ test-suite watermark-test
         Watermark.PngSpec
         Watermark.PlanSpec
         Watermark.QIMSpec
+        Watermark.RedundancySpec
         Watermark.Support
         RoundTripSpec
         CacheSpec

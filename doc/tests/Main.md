@@ -12,4 +12,4 @@ cabal test --test-options=--all --test-show-details=direct
 
 ## 如何定位失败
 
-只跑 `--baseline` 可查看基础模块，`--next` 覆盖图像与变换扩展，`--watermark` 覆盖水印组。无参数运行没有覆盖全部编辑和分块用例，最终验收请使用 `--all`。
+只跑 `--baseline` 可查看基础模块，`--next` 覆盖图像与变换扩展，`--watermark` 覆盖水印组，其中 `--redundancy` 可单独检查[重复编码与表决](Watermark.RedundancySpec.md)。无参数运行没有覆盖全部编辑、分块和冗余编码用例，最终验收请使用 `--all`。
