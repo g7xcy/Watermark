@@ -41,6 +41,7 @@ library
         Signal.Transform.DCT
         Signal.Transform.DCT2D
         Watermark.QIM
+        Watermark.Payload
         Watermark.Redundancy
         Watermark.Block
         Watermark.Plan
@@ -48,6 +49,8 @@ library
         IO.Codec.JuicyPixels
         IO.IO
     build-depends:
+        bytestring,
+        text,
         vector,
         JuicyPixels,
         base ^>=4.20.2.0
@@ -80,6 +83,7 @@ test-suite watermark-test
         TransformSpec
         CoefficientSpec
         Watermark.BlockSpec
+        Watermark.PayloadSpec
         Watermark.PipelineSpec
         Watermark.PngSpec
         Watermark.PlanSpec
@@ -100,5 +104,6 @@ test-suite watermark-test
         bytestring,
         directory,
         filepath,
+        text,
         JuicyPixels,
         vector
