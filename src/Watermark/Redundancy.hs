@@ -93,6 +93,6 @@ decodeRepeated copies received
     where
         total = length received
         (messageLength, remainder) = quotRem total copies
-        splitCopies x y xs
-            | y == 0 = []
-            | otherwise = take x xs : splitCopies x (y - 1) (drop x xs)
+        splitCopies width count bits
+            | count == 0 = []
+            | otherwise = take width bits : splitCopies width (count - 1) (drop width bits)
