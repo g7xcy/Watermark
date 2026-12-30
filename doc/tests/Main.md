@@ -14,4 +14,6 @@ cabal test --test-options=--all --test-show-details=direct
 
 只跑 `--baseline` 可查看基础模块，`--next` 覆盖图像与变换扩展，`--watermark` 覆盖水印组，其中 `--redundancy` 可单独检查[重复编码与表决](Watermark.RedundancySpec.md)。
 
-用 `--payload` 检查[字节与文本载荷](Watermark.PayloadSpec.md)，用 `--payload-e2e` 单独验证 PNG 读回后擦掉一个副本的情况。无参数运行没有覆盖所有测试组，最终验收请使用 `--all`。
+用 `--payload` 检查[字节与文本载荷](Watermark.PayloadSpec.md)，用 `--payload-e2e` 单独验证 PNG 读回后擦掉一个副本的情况。
+
+用 `--fill` 检查[满载布局与表决](Watermark.FillSpec.md)。`--fill-e2e` 单独验证一段不完整的副本如何帮助恢复文字。无参数运行没有覆盖所有测试组，最终验收请使用 `--all`。

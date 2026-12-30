@@ -24,6 +24,7 @@ import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import qualified TransformSpec
 import qualified Watermark.BlockSpec as WB
+import qualified Watermark.FillSpec as Fill
 import qualified Watermark.PayloadSpec as Payload
 import qualified Watermark.PipelineSpec as Pipeline
 import qualified Watermark.PlanSpec as PlanSpec
@@ -392,7 +393,9 @@ main = do
         coefficients = CoefficientSpec.readTests ++ CoefficientSpec.editTests
         qim = WQ.embedTests ++ WQ.extractTests ++ WQ.laws
         redundancy = WR.majorityTests ++ WR.encodeTests ++ WR.decodeTests ++ WR.laws
-        watermark = setup ++ coefficients ++ qim ++ WB.tests ++ WP.tests ++ redundancy ++ Payload.tests
+        watermark =
+            setup ++ coefficients ++ qim ++ WB.tests ++ WP.tests
+                ++ redundancy ++ Payload.tests ++ Fill.tests
         completed = previous ++ AlgebraSpec.tests ++ setup ++ qim ++ CoefficientSpec.readTests
         groups =
             [ ("--algebra", AlgebraSpec.tests)
@@ -415,6 +418,12 @@ main = do
             , ("--decode-text", Payload.decodeTests)
             , ("--payload-e2e", Payload.endToEnd)
             , ("--payload", Payload.tests)
+            , ("--plan-fill", Fill.planTests)
+            , ("--encode-filled", Fill.encodeTests)
+            , ("--decode-filled", Fill.decodeTests)
+            , ("--fill-laws", Fill.laws)
+            , ("--fill-e2e", Fill.endToEnd)
+            , ("--fill", Fill.tests)
             , ("--wm-block", WB.tests)
             , ("--wm-png", WP.tests)
             , ("--watermark", watermark)
@@ -425,7 +434,7 @@ main = do
             ] ++ exercises
     tests <- case args of
         [] -> do
-            putStrLn "Use --test-options=--all to include coefficient editing, block, PNG, redundancy and payload exercises."
+            putStrLn "Use --test-options=--all to include coefficient editing, block, PNG, redundancy, payload and fill exercises."
             pure completed
         ["--baseline"] -> pure baseline
         ["--next"] -> pure next

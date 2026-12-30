@@ -41,6 +41,7 @@ library
         Signal.Transform.DCT
         Signal.Transform.DCT2D
         Watermark.QIM
+        Watermark.Fill
         Watermark.Payload
         Watermark.Redundancy
         Watermark.Block
@@ -83,6 +84,7 @@ test-suite watermark-test
         TransformSpec
         CoefficientSpec
         Watermark.BlockSpec
+        Watermark.FillSpec
         Watermark.PayloadSpec
         Watermark.PipelineSpec
         Watermark.PngSpec

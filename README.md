@@ -37,6 +37,7 @@ result >>= \(marked,p) -> extract p marked
 | 为什么直流项的归一化因子不同？ | [DCT 基、归一化与可分离性](doc/algorithms/DCT.md) |
 | 如何跳过完整频谱，只修改一个系数？ | [单个系数的投影与修改](doc/algorithms/Coefficient.md) |
 | 为什么先减去位值、除以 2，再加半格？ | [从陪集推导 QIM 编解码](doc/algorithms/QIM.md) |
+| 写完最后一整份消息，余下的位还能投票吗？ | [满载布局与尾部表决](doc/algorithms/Fill.md) |
 | 一条 UTF-8 消息占多少块？ | [字节位序与三份水印的覆盖范围](doc/algorithms/Payload.md) |
 | 每份副本都有误码，怎样恢复完整消息？ | [重复编码与按位多数表决](doc/algorithms/Repetition.md) |
 | 为什么三档预设的步长随边长增长？ | [步长、失真与自动选参](doc/algorithms/Planning.md) |
@@ -70,6 +71,7 @@ JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位�
 |  | [Watermark.Plan](doc/modules/Watermark.Plan.md) | 为消息长度选择分块与步长 |
 |  | [Watermark.Block](doc/modules/Watermark.Block.md) | 在完整亮度块中读写一位 |
 |  | [Watermark.QIM](doc/modules/Watermark.QIM.md) | 写入一个比特并验证读取结果 |
+|  | [Watermark.Fill](doc/modules/Watermark.Fill.md) | 用完整副本与消息前缀写满可用位置，按实际票数恢复原消息 |
 |  | [Watermark.Payload](doc/modules/Watermark.Payload.md) | 在二进制、UTF-8 文本与高位在前的位流之间转换 |
 |  | [Watermark.Redundancy](doc/modules/Watermark.Redundancy.md) | 重复整条消息，按原消息位置表决 |
 | 变换与内积 | [Signal.Transform.Coefficient](doc/modules/Signal.Transform.Coefficient.md) | 按旧系数计算新的目标值 |
@@ -97,7 +99,9 @@ cabal build all
 cabal test --test-options=--all --test-show-details=direct
 ```
 
-默认测试组未包含所有系数编辑、分块、PNG、冗余编码和载荷测试。完整验收使用 `--all`。每个选项单独运行。
+默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷和满载测试。完整验收使用 `--all`。每个选项单独运行。
+
+用 `--fill` 检查[满载编解码](doc/tests/Watermark.FillSpec.md)。`--fill-e2e` 用一张 36×72 灰图展示额外 18 位如何解开平票。
 
 用 `--payload` 检查[字节与文本编解码](doc/tests/Watermark.PayloadSpec.md)。用 `--payload-e2e` 单独验证擦掉一份水印后能否恢复 `frederica`。
 
@@ -127,6 +131,7 @@ cabal test --test-options=--all --test-show-details=direct
 | [Watermark.PlanSpec](doc/tests/Watermark.PlanSpec.md) | `--plan` | 检查容量边界和自动选参 |
 | [Watermark.PngSpec](doc/tests/Watermark.PngSpec.md) | `--wm-setup`、`--wm-png` | 区分字节量化和 PNG 读回 |
 | [Watermark.QIMSpec](doc/tests/Watermark.QIMSpec.md) | `--wm-setup`、`--qim` | 检查正负格点、中点和扰动 |
+| [Watermark.FillSpec](doc/tests/Watermark.FillSpec.md) | `--fill`、`--fill-e2e` | 验证容量、尾部选票、首个平票和 PNG 读回恢复 |
 | [Watermark.PayloadSpec](doc/tests/Watermark.PayloadSpec.md) | `--payload`、`--payload-e2e` | 验证位序、UTF-8 错误和 PNG 表决恢复 |
 | [Watermark.RedundancySpec](doc/tests/Watermark.RedundancySpec.md) | `--redundancy` | 验证副本顺序、误码纠正与平票位置 |
 | [Watermark.Support](doc/tests/Watermark.Support.md) | `--watermark` | 共享数值断言与合成样本 |
