@@ -101,7 +101,7 @@ cabal test --test-options=--all --test-show-details=direct
 
 默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷和满载测试。完整验收使用 `--all`。每个选项单独运行。
 
-用 `--fill` 检查[满载编解码](doc/tests/Watermark.FillSpec.md)。`--fill-e2e` 用一张 36×72 灰图展示额外 18 位如何解开平票。
+用 `--fill` 检查[满载编解码](doc/tests/Watermark.FillSpec.md)。`--fill-e2e` 在高 36、宽 96 的灰图上演示 `test_message` 的 24 位前缀 `tes` 如何解开平票。
 
 用 `--payload` 检查[字节与文本编解码](doc/tests/Watermark.PayloadSpec.md)。用 `--payload-e2e` 单独验证擦掉一份水印后能否恢复 `frederica`。
 

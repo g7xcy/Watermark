@@ -66,12 +66,16 @@ planTests =
         , do
             checkPlan 3 3 1 0
             checkPlan 9 3 3 0
+            checkPlan 192 96 2 0
         )
     ,
-        ( "planFill / single extra vote and longest possible prefix"
+        ( "planFill / prefix boundaries and partial bytes"
         , do
             checkPlan 7 3 2 1
             checkPlan 8 3 2 2
+            -- Two copies of test_message, then "tes" or "tes" plus two bits.
+            checkPlan 216 96 2 24
+            checkPlan 218 96 2 26
         )
     ,
         ( "planFill / 3195 by 5901 with 4 by 4 carriers"
@@ -79,7 +83,7 @@ planTests =
             s <- step 0.02
             probe <- requireRight (planWith (BlockSize 4 4) s 0 (Shape (5901, 3195)))
             expect 1177050 (capacity probe)
-            checkPlan (capacity probe) 72 16347 66
+            checkPlan (capacity probe) 96 12260 90
         )
     ,
         ( "planFill / plan at Int limits without allocating a bit stream"
@@ -108,6 +112,10 @@ encodeTests =
         , do
             p <- requireRight (planFill 8 3)
             expect (Right (bits "100 100 10")) (encodeFilled p (bits "100"))
+            let message = encodeText (T.pack "test_message")
+            longer <- requireRight (planFill 218 (length message))
+            stream <- requireRight (encodeFilled longer message)
+            expect (bits "01110100 01100101 01110011 01") (drop 192 stream)
         )
     ,
         ( "encodeFilled / a plan cannot silently change the message width"
@@ -210,27 +218,30 @@ eraseTopBand pic =
 endToEnd :: [Test]
 endToEnd =
     [
-        ( "fill / an 18-bit prefix resolves ties after PNG read-back and local damage"
+        ( "fill / the 24-bit prefix of test_message resolves ties after PNG read-back"
         , withImageFile "fill.png" $ \path -> do
             let
-                name = T.pack "frederica"
+                name = T.pack "test_message"
                 message = encodeText name
                 grey = const 128
-                source = I.generateImage 36 72 (WithAlpha (RGB grey grey grey) (const 255))
+                source = I.generateImage 36 96 (WithAlpha (RGB grey grey grey) (const 255))
                 size = BlockSize 4 4
             s <- step 0.02
-            probe <- requireRight (planWith size s 0 (Shape (36, 72)))
+            probe <- requireRight (planWith size s 0 (Shape (36, 96)))
+            expect 96 (length message)
             layout <- requireRight (planFill (capacity probe) (length message))
-            expect (2, 18) (fullCopies layout, tailBitCount layout)
+            expect (2, 24) (fullCopies layout, tailBitCount layout)
             sent <- requireRight (encodeFilled layout message)
+            expect (encodeText (T.pack "tes")) (drop 192 sent)
             (marked, plan) <- requireRight (embedWith size s sent source)
-            expect (162, 162) (bitCount plan, capacity plan)
+            expect (216, 216) (bitCount plan, capacity plan)
             writePngRGBA8 path marked
             saved <- readRGBA8 path >>= either fail pure
             expect (Right sent) (extract plan saved)
             received <- requireRight (extract plan (eraseTopBand saved))
-            expect (replicate 18 Zero ++ drop 18 sent) received
-            expect (Left (TiedVote 1)) (decodeRepeated 2 (take 144 received))
+            expect (replicate 24 Zero ++ drop 24 sent) received
+            expect 13 (length (filter id (zipWith (/=) sent received)))
+            expect (Left (TiedVote 1)) (decodeRepeated 2 (take 192 received))
             restored <- requireRight (decodeFilled layout received)
             expect message restored
             expect (Right name) (decodeText restored)
