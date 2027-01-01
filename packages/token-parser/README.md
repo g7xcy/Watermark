@@ -6,36 +6,57 @@
 | --- | --- |
 | [Parser](src/Parser.hs) | 运行解析器，匹配指定元素，检查输入边界，解析整数参数 |
 | [Tokenizer](src/Tokenizer.hs) | 将原始命令文本分成参数，处理引号、转义和分隔符 |
+| [Parser.Token](src/Parser/Token.hs) | 内部模块，定义 `Token` 和 `fromArgs`，由 `Parser` 和 `Tokenizer` 重导出 |
 | [Parser.Combinator](src/Parser/Combinator.hs) | 内部模块，定义 `between`、`manyTill` 和 `someTill`，统一从 `Parser` 导入 |
 
 `Tokenizer` 仍然重导出 `manyTill`。预读 `lookAhead` 需要恢复输入，和 `runParser` 一起放在 `Parser` 中。
 
 ## 选择输入入口
 
-| 已有输入 | 从哪里开始 | 示例 |
+`Token` 只表示已经分好的一个参数。`lexeme` 是这个参数的文字。分词时已处理用于分组的引号和转义，保留文字中的空格、前导零和显式空参数。
+
+```haskell
+newtype Token = Token {lexeme :: String}
+    deriving (Eq, Show)
+
+type TokenParser = Parser Token
+
+fromArgs :: [String] -> [Token]
+tokenize :: String -> Either ParseError [Token]
+```
+
+| 已有输入 | 从哪里开始 | 说明 |
 | --- | --- | --- |
-| `getArgs` 给出的 `[String]` | `parseAll p args` | `["--text", "hello world"]` |
-| 一行手写的命令文本 | `tokenize >=> parseAll p` | `"--text \"hello world\""` |
-| 其他元素组成的列表 | `runParser p xs` | `runParser token [True, False]` |
+| `getArgs` 给出的 `[String]` | `parseAll p . fromArgs` | 每项只包装一次，保留其中的引号和反斜杠 |
+| 一行手写的命令文本 | `tokenize >=> parseAll p` | 先按下方文法拆分，得到相同类型的词元流 |
+| 已有 `[Token]` | `parseAll p` | 直接运行 `p :: TokenParser a` |
+| 其他元素组成的列表 | `runParser p xs` | 例如 `runParser token [True, False]` |
 
 `runParser` 在成功时返回值和剩余输入。`parseAll` 要求消耗全部输入。两者都使用 `ParseError`，其中 `Empty` 表示静默失败，`Message` 携带具体原因。
 
-在仓库根目录启动 `cabal repl lib:token-parser` 试试下面的例子。
+在仓库根目录启动 `cabal repl lib:token-parser`。大写的 `Token` 是类型名和构造器，小写的 `token` 仍是读取一个任意元素的解析器。
 
 ```haskell
 import Parser
 import Tokenizer
 import Control.Monad ((>=>))
-let count = literal "--count" *> integer
-parseAll count ["--count", "003"]
--- Right 3
-parseAll (literal "--text" *> token) ["--text", "003"]
--- Right "003"
-(tokenize >=> parseAll count) "--count '003'"
--- Right 3
+
+let text = literal (Token "--text") *> (lexeme <$> token)
+let count = literal (Token "--count") *> tokenInteger
+let pair = (,) <$> text <*> count
+parseAll pair (fromArgs ["--text", "003", "--count", "003"])
+-- Right ("003",3)
+(tokenize >=> parseAll pair) "--text '003' --count 003"
+-- Right ("003",3)
+fmap (map lexeme) (tokenize "a\\ b ''")
+-- Right ["a b",""]
+map lexeme (fromArgs ["a\\ b", "''"])
+-- ["a\\ b","''"]
 ```
 
-分词保留 `"003"` 的拼写，调用方在需要时才将它转成整数。
+`tokenInteger :: TokenParser Int` 与原有的 `integer :: ArgumentParser Int` 共用十进制转换和边界检查。`ArgumentParser` 仍代表 `Parser String`。两种整数解析器都允许负数，具体选项的正数约束由调用方检查。
+
+迁移已有代码时，`tokenize` 的成功值现在是 `[Token]`。如果调用者仍需要 `[String]`，可以用 `fmap (map lexeme) . tokenize`。`argument` 与 `fragment` 仍返回字符串，整行解析器在每个完整参数的边界构造一次 `Token`。
 
 ## 参数文法
 
@@ -70,9 +91,9 @@ escaped          = backslash, character ;
 四种片段的首字符集合互不相交。比如遇到双引号时，只有 `doubleQuoted` 能继续读取片段内容。即使缺少闭引号，其他分支也只会检查开头，不会反复解析引号内的文本。当前文法的分词时间随输入长度线性增长。
 
 ```haskell
-tokenize "a\"b\"c"
+fmap (map lexeme) (tokenize "a\"b\"c")
 -- Right ["abc"]
-tokenize "  abc' de'\"f\"  ''  "
+fmap (map lexeme) (tokenize "  abc' de'\"f\"  ''  ")
 -- Right ["abc def",""]
 tokenize "   "
 -- Right []
@@ -90,7 +111,7 @@ tokenize "   "
 
 `many whitespace` 在遇到非空白时正常停止。引号、参数和整行都有明确的终止条件。例如在双引号内遇到孤立反斜杠时，`many` 可能把失败当作结束，随后匹配闭引号只得到 `Left Empty`。使用 `manyTill` 可以保留转义失败的诊断。
 
-整行使用 `spaces *> manyTill (argument <* spaces) eof`。例如 `ok 'open` 中的第二个参数缺少闭合引号。只有 `eof` 成功才允许结束整行，所以 `tokenize` 会保留该参数的错误。普通的 `many` 在参数失败时可以直接结束，再由 `eof` 拒绝残余输入，原来的错误消息就丢失了。
+整行使用 `spaces *> manyTill (Token <$> argument <* spaces) eof`。例如 `ok 'open` 中的第二个参数缺少闭合引号。只有 `eof` 成功才允许结束整行，所以 `tokenize` 会保留该参数的错误。普通的 `many` 在参数失败时可以直接结束，再由 `eof` 拒绝残余输入，原来的错误消息就丢失了。
 
 ```haskell
 runParser (manyTill token (literal '!')) "ab!cd"
@@ -164,7 +185,7 @@ runParser argument "'' rest"
 ## 读完整行
 
 ```haskell
-tokenize :: String -> Either ParseError [String]
+tokenize :: String -> Either ParseError [Token]
 ```
 
 - 引号外用 `Data.Char.isSpace` 识别空白。忽略首尾和连续的分隔符。空行与纯空白行得到 `Right []`。
@@ -177,7 +198,7 @@ tokenize :: String -> Either ParseError [String]
 
 `literal` 匹配一个指定元素并返回 `()`。可用 `(<$)` 把它映射为调用方的构造器，用 `(<$>)` 转换一个解析成功的值。命令名称、关键字和领域类型放在使用这个库的模块中。
 
-参数分词会去掉引号。若一种语言需要把源代码 `42` 和 `"42"` 区分成整数字面量和字符串字面量，应在保留引号信息的阶段直接使用 `TextParser` 构建该语言的词法分析器。随后可用 `Parser Token a` 处理带类型的词元。
+参数分词会去掉引号。若一种语言需要把源代码 `42` 和 `"42"` 区分成整数字面量和字符串字面量，应在保留引号信息的阶段直接使用 `TextParser` 构建该语言的词法分析器。例如另外定义 `LanguageToken`，随后用 `Parser LanguageToken a` 处理这类词元。
 
 ## 构建和测试
 
@@ -186,6 +207,7 @@ tokenize :: String -> Either ParseError [String]
 ```sh
 cabal build lib:token-parser
 cabal test token-parser-test --test-show-details=direct
+cabal test token-parser-test --test-options=--tokens --test-show-details=direct
 cabal test token-parser-test --test-options=--parser-combinators --test-show-details=direct
 cabal test token-parser-test --test-options=--tokenizer-line --test-show-details=direct
 ```
@@ -196,6 +218,7 @@ cabal test token-parser-test --test-options=--tokenizer-line --test-show-details
 | --- | --- | --- |
 | [ParserSpec](test/ParserSpec.hs) | `--parser` | 基础操作、实例、错误、组合子、整数与完整输入 |
 | ParserSpec | `--parser-combinators` | 定界、预读、终止符优先级、部分匹配回溯与首项匹配 |
+| [TokenSpec](test/TokenSpec.hs) | `--tokens` | 包装参数、整词匹配、相同词元的不同解释、整数边界与回溯 |
 | [TokenizerSpec](test/TokenizerSpec.hs) | `--tokenizer-whitespace` | 消费一个空白字符，兼容旧选项 `--parser-whitespace` |
 | TokenizerSpec | `--tokenizer-escaped` | 一次转义、保留后缀与孤立反斜杠 |
 | TokenizerSpec | `--tokenizer-argument` | 片段拼接、空参数、边界与错误诊断 |

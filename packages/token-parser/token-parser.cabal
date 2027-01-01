@@ -23,6 +23,7 @@ library
         Tokenizer
     other-modules:
         Parser.Combinator
+        Parser.Token
 
 test-suite token-parser-test
     import:          shared
@@ -32,5 +33,6 @@ test-suite token-parser-test
     other-modules:
         ParserSpec
         TestSupport
+        TokenSpec
         TokenizerSpec
     build-depends:   token-parser

@@ -7,9 +7,9 @@ module TokenizerSpec (
 ) where
 
 import Control.Monad (forM_, (>=>))
-import Parser (ParseError (..), integer, literal, parseAll, runParser, token)
+import Parser (ParseError (..), literal, parseAll, runParser, token, tokenInteger)
 import TestSupport (Test, expect)
-import Tokenizer (argument, escaped, tokenize, whitespace)
+import Tokenizer (Token (..), argument, escaped, tokenize, whitespace)
 
 reject :: (Show a) => Either ParseError a -> IO ()
 reject (Left _) = pure ()
@@ -135,19 +135,22 @@ lineTests =
         )
     ,
         ( "tokenize / separate on whitespace only outside quotes"
-        , expect (Right ["one", "two", "three"]) $ tokenize " \tone  two\x3000three\n"
+        , expect (Right (map Token ["one", "two", "three"])) $
+            tokenize " \tone  two\x3000three\n"
         )
     ,
         ( "tokenize / preserve empty words, spaces and Unicode"
-        , expect (Right ["", " 小龙 🐉 ", "", "end"]) $ tokenize "'' \" 小龙 🐉 \" \"\" end"
+        , expect (Right (map Token ["", " 小龙 🐉 ", "", "end"])) $
+            tokenize "'' \" 小龙 🐉 \" \"\" end"
         )
     ,
         ( "tokenize / preserve a quoted path and an escaped space"
-        , expect (Right ["dir/a b.jpg", "a b.png"]) $ tokenize "'dir/a b.jpg' a\\ b.png"
+        , expect (Right (map Token ["dir/a b.jpg", "a b.png"])) $
+            tokenize "'dir/a b.jpg' a\\ b.png"
         )
     ,
         ( "tokenize / do not interpret flags, numbers or shell syntax"
-        , expect (Right ["--count", "003", "-1", "$HOME", "*", "#", "|", ";"]) $
+        , expect (Right (map Token ["--count", "003", "-1", "$HOME", "*", "#", "|", ";"])) $
             tokenize "--count 003 -1 $HOME * # | ;"
         )
     ,
@@ -161,14 +164,14 @@ lineTests =
     ,
         ( "tokenize / compose with complete argument parsing"
         , do
-            let count = tokenize >=> parseAll (literal "--count" *> integer)
+            let count = tokenize >=> parseAll (literal (Token "--count") *> tokenInteger)
             expect (Right 3) $ count "--count '003'"
             reject $ count "--count 3 extra"
             reject $ count "--count 3x"
         )
     ,
         ( "tokenize / separate words only at unquoted, unescaped whitespace"
-        , expect (Right ["abc", "", "a b", ""]) $
+        , expect (Right (map Token ["abc", "", "a b", ""])) $
             tokenize "\ta'b'\"c\"\x3000''  a\\ b  \"\"\r\n"
         )
     ,

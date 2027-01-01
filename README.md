@@ -4,9 +4,11 @@
 
 ## 命令行练习
 
-[`token-parser`](packages/token-parser/README.md) 是独立的本地 Cabal 包。`Parser` 解析已有的参数列表，`Tokenizer` 按[参数文法](packages/token-parser/README.md#参数文法)处理交互输入的整行文本。可执行程序和命令测试依赖这个包，图像水印库不依赖它。
+[`token-parser`](packages/token-parser/README.md) 是独立的本地 Cabal 包。`fromArgs` 将已有参数逐项包装为 `Token`，`Tokenizer.tokenize` 按[参数文法](packages/token-parser/README.md#参数文法)处理整行文本。两路输入都交给同一个 `TokenParser`。可执行程序和命令测试依赖这个包，图像水印库不依赖它。
 
-[命令接口与计划文件](doc/modules/Main.md)从一张彩色图开始，将成图和恢复所需的参数分开保存。当前练习保留了函数体 TODO，先完成 [参数解析测试](doc/tests/CommandSpec.md)，再逐组接通文件操作和程序入口。完成后可以运行下面三条命令。
+[命令文法与语义检查](doc/modules/Command.md)定义如何把词元读成 `Invocation`，再检查选项并构造 `Command`。从[分组测试](doc/tests/CommandSpec.md)的 `--cli-options` 开始，或用 `--cli-semantics` 单独练习语义检查。`--cli-frontend` 合并所有无需图片的命令解析测试。
+
+[命令接口与计划文件](doc/modules/Main.md)说明了如何将成图和恢复所需的参数分开保存。练习保留了函数体 TODO。完成解析、计划、文件操作和程序入口后，可以运行下面三条命令。
 
 ```sh
 cabal run exe:watermark -- embed input.jpg marked.png --text test_message --fill
@@ -105,7 +107,8 @@ JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位�
 |  | [Data.BlockView](doc/modules/Data.BlockView.md) | 找出右下角残块的实际尺寸 |
 |  | [Data.Cache.Memoizer](doc/modules/Data.Cache.Memoizer.md) | 为一类键复用计算结果 |
 |  | [Data.Cache.Vector](doc/modules/Data.Cache.Vector.md) | 把二维块坐标映射到缓存槽 |
-| 可执行程序 | [Main](doc/modules/Main.md) | 写入、提取和校验 UTF-8 文字，理解配套计划文件 |
+| 可执行程序 | [Command](doc/modules/Command.md) | 命令的 EBNF、选项顺序、静态约束与默认值 |
+|  | [Main](doc/modules/Main.md) | 写入、提取和校验 UTF-8 文字，理解配套计划文件 |
 
 ## 构建与验证
 
@@ -115,7 +118,7 @@ cabal test token-parser-test --test-show-details=direct
 cabal test all --keep-going --test-options=--all --test-show-details=direct
 ```
 
-默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷、满载和命令行测试。两个包一起验收用上面的 `cabal test all` 命令。原来的 `--parser` 和 `--parser-*` 选项已移到 `token-parser-test`，分词测试用 `--tokenizer`。每个选项单独运行。
+默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷、满载和命令行测试。两个包一起验收用上面的 `cabal test all` 命令。原来的 `--parser` 和 `--parser-*` 选项已移到 `token-parser-test`，分词测试用 `--tokenizer`，词元测试用 `--tokens`。每个选项单独运行。
 
 用 `--fill` 检查[满载编解码](doc/tests/Watermark.FillSpec.md)。`--fill-e2e` 在高 36、宽 96 的灰图上演示 `test_message` 的 24 位前缀 `tes` 如何解开平票。
 
@@ -129,7 +132,7 @@ cabal test all --keep-going --test-options=--all --test-show-details=direct
 | 模块 | 相关测试选项 | 检查内容 |
 |---|---|---|
 | [Main](doc/tests/Main.md) | `--all` | 选择测试组并检查矩阵基础操作 |
-| [CommandSpec](doc/tests/CommandSpec.md) | `--cli`、`--cli-e2e` | 从参数、布局和计划文件到跨进程恢复 |
+| [CommandSpec](doc/tests/CommandSpec.md) | `--cli-frontend`、`--cli`、`--cli-e2e` | 从参数、布局和计划文件到跨进程恢复 |
 | [AlgebraSpec](doc/tests/AlgebraSpec.md) | `--algebra` | 核对内积的形状和索引 |
 | [AlphaSpec](doc/tests/AlphaSpec.md) | `--alpha` | 检查透明度通道的独立性 |
 | [BlockViewSpec](doc/tests/BlockViewSpec.md) | `--blocks` | 验证边缘块几何与重组 |

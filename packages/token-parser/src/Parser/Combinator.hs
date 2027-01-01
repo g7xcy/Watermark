@@ -1,11 +1,16 @@
 -- | Combinators independent of the token stream and error representation.
 module Parser.Combinator (
+    ensure,
     between,
     manyTill,
     someTill,
 ) where
 
 import Control.Applicative (Alternative (..))
+import Control.Monad (guard)
+
+ensure :: (Alternative m, Monad m) => (a -> Bool) -> m a -> m a
+ensure p m = m >>= \x -> x <$ guard (p x)
 
 -- | Run the opening parser, the body and the closing parser. Keep the body.
 between :: (Applicative f) => f open -> f close -> f a -> f a

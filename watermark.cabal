@@ -63,6 +63,9 @@ executable watermark
     main-is:          Main.hs
     other-modules:
         Command
+        Command.Semantics
+        Command.Syntax
+        Command.Types
     build-depends:
         base ^>=4.20.2.0,
         token-parser ^>=0.1.0.0,
@@ -88,7 +91,12 @@ test-suite watermark-test
         AlphaSpec
         BlockViewSpec
         Command
+        Command.Semantics
+        Command.Syntax
+        Command.Types
         CommandSpec
+        Command.SemanticsSpec
+        Command.SyntaxSpec
         QuantizationSpec
         RGBASpec
         TransformSpec

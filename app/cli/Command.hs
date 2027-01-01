@@ -4,49 +4,83 @@ The application handles paths, arguments and user-facing errors. The
 library owns the image representation, coding, embedding and voting.
 -}
 module Command (
+    -- * Application commands
     Mode (..),
     Target (..),
     Command (..),
+    parseCommand,
+    parseCommandLine,
+    parseTokens,
+    renderParseError,
+
+    -- * Inspecting the intermediate form
+    Invocation (..),
+    Option (..),
+    commandParser,
+    validateInvocation,
+
+    -- * Image and payload plans
     JobPlan,
     jobMode,
     imagePlan,
     bitLayout,
-    Verification (..),
-    parseCommand,
     planText,
     renderPlan,
     parsePlan,
+
+    -- * Image and file operations
+    Verification (..),
     toPicture,
     embedFile,
     extractFile,
     verifyFile,
 ) where
 
+import Command.Semantics (validateInvocation)
+import Command.Syntax (Invocation (..), Option (..), commandParser)
+import Command.Types (Command (..), Mode (..), Target (..))
+import Control.Monad ((>=>))
+import Data.Bifunctor (first)
 import Data.Matrix (Shape)
 import Data.Text (Text)
 import IO.IO (Image8)
+import Parser
+import Tokenizer (tokenize)
 import Watermark.Embedding (Picture)
 import Watermark.Fill (FillPlan)
 import Watermark.Plan (Plan)
 
--- | Use all carriers, or write exactly the given number of whole copies.
-data Mode = Fill | Repeat Int
-    deriving (Eq, Show)
+{- | Parse the complete argument list, excluding the program name. Each
+element is already one argument. Keep spaces, quotes and backslashes in it.
+Wrap each element once, without applying the tokenizer again.
 
--- | The marked image and its companion plan.
-data Target = Target
-    { imagePath :: FilePath
-    , planPath :: FilePath
-    }
-    deriving (Eq, Show)
+>>> parseCommand ["extract", "a b.png"]
+Right (Extract (Target {imagePath = "a b.png", planPath = "a b.png.plan"}))
+-}
+parseCommand :: [String] -> Either String Command
+parseCommand = parseTokens . fromArgs
 
--- | Only 'Embed' needs the original image. 'Verify' takes the expected text.
-data Command
-    = Help
-    | Embed FilePath Target Text Mode
-    | Extract Target
-    | Verify Target Text
-    deriving (Eq, Show)
+{- | Read raw interactive text without the program name. Tokenize once
+before passing the tokens to 'parseTokens'. Preserve tokenization
+errors. Never echo the input line or the watermark in diagnostics.
+-}
+parseCommandLine :: String -> Either String Command
+parseCommandLine = (first renderParseError . tokenize) >=> parseTokens
+
+{- | Shared boundary for both input forms. Require complete input with
+@parseAll commandParser@, render any parse error and pass a successful
+'Invocation' to 'validateInvocation' exactly once. Keep interpretation
+of individual tokens inside the grammar.
+-}
+parseTokens :: [Token] -> Either String Command
+parseTokens _tokens = error "TODO: Command.parseTokens"
+
+{- | Render a parser failure at the CLI boundary. Preserve nonempty
+messages verbatim. Give silent failures and empty messages a nonempty
+fallback without including the argument list.
+-}
+renderParseError :: ParseError -> String
+renderParseError _err = error "TODO: Command.renderParseError"
 
 {- | The image plan describes where to read. The bit layout describes
 how to vote. Its size equals the actual bit count in either mode.
@@ -75,13 +109,6 @@ data Verification = Verification
     , votedTotal :: Int
     }
     deriving (Eq, Show)
-
-{- | Parse arguments without the program name. Default to 'Fill' and
-append @.plan@ to the marked image path unless @--plan@ is supplied.
-Reject empty messages, duplicate flags and conflicting modes.
--}
-parseCommand :: [String] -> Either String Command
-parseCommand args = error "TODO: Command.parseCommand"
 
 {- | Plan a nonempty UTF-8 message given its bit length. Use the v1
 4 by 4 preset. Check that the requested count fits before multiplying.

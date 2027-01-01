@@ -1,9 +1,13 @@
-{- | Split raw command text into arguments. A caller that already has
-individual arguments can pass them directly to 'Parser.parseAll'.
+{- | Split command text into whole tokens. Use 'fromArgs' for input that
+has already been split, including the result of @getArgs@.
 -}
 module Tokenizer (
-    -- * Command text
+    -- * Whole arguments
+    Token (..),
+    fromArgs,
     tokenize,
+
+    -- * Command text
     argument,
 
     -- * Word fragments
@@ -25,7 +29,9 @@ import Data.Char (isSpace)
 import Parser (
     ParseError,
     TextParser,
+    Token (..),
     eof,
+    fromArgs,
     literal,
     lookAhead,
     manyTill,
@@ -43,22 +49,22 @@ fails with a nonempty diagnostic, including after a valid prefix.
 The result contains only the arguments present in the input. No shell
 expansion, option recognition, number conversion or command execution occurs.
 
->>> tokenize "demo --text 'two words' --count 3"
+>>> fmap (map lexeme) (tokenize "demo --text 'two words' --count 3")
 Right ["demo","--text","two words","--count","3"]
 >>> tokenize "  "
 Right []
 -}
-tokenize :: String -> Either ParseError [String]
+tokenize :: String -> Either ParseError [Token]
 tokenize = parseAll line
 
 -- Only EOF ends a line. Let a malformed argument propagate its diagnostic.
-line :: TextParser [String]
-line = spaces *> manyTill (argument <* spaces) eof
+line :: TextParser [Token]
+line = spaces *> manyTill (Token <$> argument <* spaces) eof
 
 spaces :: TextParser ()
 spaces = void $ many whitespace
 
-{- | Read one argument starting at the first character of a word. Fail
+{- | Read the text of one argument. The line parser wraps it in 'Token'. Fail
 on empty input or a leading separator. Leave the first unquoted, unescaped
 'whitespace' character and the rest of the input untouched.
 

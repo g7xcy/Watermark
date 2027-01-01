@@ -1,5 +1,10 @@
 module CommandSpec (
+    optionTests,
+    syntaxTests,
+    semanticTests,
     argumentTests,
+    lineTests,
+    frontendTests,
     planTests,
     formatTests,
     imageTests,
@@ -11,6 +16,8 @@ module CommandSpec (
 ) where
 
 import Command
+import Command.SemanticsSpec (semanticTests)
+import Command.SyntaxSpec (optionTests, syntaxTests)
 import Control.Exception (bracket_)
 import Control.Monad (forM_, unless, when)
 import Data.BlockView (BlockSize (..))
@@ -20,10 +27,12 @@ import Data.Matrix (Shape (..))
 import IO.Codec.JuicyPixels (fromRGB8, fromRGBA8, fromYCbCr8)
 import IO.IO (Image8 (..), readRGBA8, writePngRGBA8)
 import ImageIOSpec (withImageFile)
+import Parser (ParseError (..), Token (..))
 import System.Directory (createDirectory, doesPathExist, removeDirectoryRecursive, removeFile)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.Process (readProcessWithExitCode)
+import Tokenizer (tokenize)
 import Watermark.Embedding (Picture, embedWith, extract)
 import Watermark.Fill (fillCapacity, fullCopies, messageBitCount, tailBitCount)
 import Watermark.Payload (encodeText)
@@ -117,7 +126,90 @@ argumentTests =
             reject (parseCommand ["verify", "b.png", "--text", ""])
             reject (parseCommand ["embed", "a.png", "b.jpg", "--text", "x"])
         )
+    ,
+        ( "command / argv is already split, including literal quotes and backslashes"
+        , do
+            let value = "a\\b 'c'  d"
+                path = "images/a b.png"
+                target = Target path (path ++ ".plan")
+            expect (Right (Verify target (T.pack value))) $
+                parseCommand ["verify", path, "--text", value]
+        )
+    ,
+        ( "command / both input paths agree with the token entry point"
+        , do
+            let target = Target "a b.png" "a b.png.plan"
+                wanted = Right (Verify target (T.pack "--fill"))
+            expect wanted $
+                parseTokens [Token "verify", Token "a b.png", Token "--text", Token "--fill"]
+            expect wanted $ parseCommand ["verify", "a b.png", "--text", "--fill"]
+            expect wanted $ parseCommandLine "verify 'a b.png' --text '--fill'"
+            reject $ parseTokens [Token "verify", Token "a b.png", Token "--text", Token ""]
+            reject $ parseTokens [Token "--help", Token "extra"]
+        )
     ]
+
+lineTests :: [Test]
+lineTests =
+    [
+        ( "command line / silent failures get a diagnostic, messages retain their text"
+        , do
+            forM_ [Empty, Message ""] $ \err ->
+                when (null (renderParseError err)) $ fail "missing parse diagnostic"
+            forM_ ["empty", "缺少参数"] $ \msg ->
+                expect msg (renderParseError (Message msg))
+        )
+    ,
+        ( "command line / quotes, escapes and adjacent fragments form whole arguments"
+        , do
+            let target = Target "a b.png" "saved plan"
+                wanted = Embed "in file.jpg" target (T.pack "test_message") (Repeat 3)
+                prefix = " embed 'in file.jpg' a\\ b.png --plan \"saved plan\" "
+            expect (Right wanted) $
+                parseCommandLine (prefix ++ "--repeat 003 --text test'_message' ")
+        )
+    ,
+        ( "command line / text that looks like an option stays text"
+        , do
+            let target = Target "marked.png" "marked.png.plan"
+            expect (Right (Verify target (T.pack "--fill"))) $
+                parseCommandLine "verify marked.png --text '--fill'"
+            expect (Right (Extract target)) $ parseCommandLine "extract marked.png"
+            expect (Right Help) $ parseCommandLine "  --help  "
+        )
+    ,
+        ( "command line / render tokenizer failures before command parsing"
+        , forM_ ["--help 'open", "verify a.png --text tail\\", "embed \"open"] $ \line ->
+            case tokenize line of
+                Left err -> do
+                    let result = parseCommandLine line
+                    reject result
+                    expect (Left (renderParseError err)) result
+                Right _ -> fail "expected tokenizer failure"
+        )
+    ,
+        ( "command line / reject malformed syntax, conflicts and missing text"
+        , forM_
+            [ "   "
+            , "watermark --help"
+            , "--help extra"
+            , "verify a.png --text ''"
+            , "verify a.png --plan p"
+            , "embed i o.png --text test_message --fill --repeat 2"
+            , "extract a.png --plan"
+            ] $
+            \line -> case parseCommandLine line of
+                Left msg -> do
+                    when (null msg) $ fail "missing diagnostic"
+                    when (isInfixOf "test_message" msg) $ fail "diagnostic exposed text"
+                Right _ -> fail "expected rejection"
+        )
+    ]
+
+-- The parser, validator and both entry points are pure. No image fixtures.
+frontendTests :: [Test]
+frontendTests =
+    optionTests ++ syntaxTests ++ semanticTests ++ argumentTests ++ lineTests
 
 -- One row of 24 blocks covers exactly the bytes of "tes".
 shape :: Shape
@@ -476,7 +568,7 @@ processTests =
 
 tests :: [Test]
 tests =
-    argumentTests
+    frontendTests
         ++ planTests
         ++ formatTests
         ++ imageTests

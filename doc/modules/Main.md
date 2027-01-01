@@ -2,13 +2,13 @@
 
 [项目首页](../../README.md) · [应用接口](../../app/cli/Command.hs) · [程序入口](../../app/Main.hs) · [分步测试](../tests/CommandSpec.md)
 
-以下是命令的目标行为。练习从 `Command.parseCommand` 开始，逐步完成接口中的 TODO，最后接通 `Main.main`。这些命令沿用库中的水印算法。
+以下是命令的目标行为。先阅读[命令的形式文法与语义检查](Command.md)，逐步完成各解析器、`validateInvocation` 和 `parseTokens`，再实现计划、文件操作和 `Main.main`。这些命令沿用库中的水印算法。
 
 ## 参数从哪里来
 
-`getArgs` 已经给出 `[String]`，直接传给 `parseCommand`。不要把它拼回字符串再分词，否则会丢失空参数和带空格的路径。只有从 GHCi 或其他交互入口读取原始命令行文本时，才需要先调用 [`Tokenizer.tokenize`](../../packages/token-parser/README.md)。
+`getArgs` 已经给出 `[String]`，直接传给 `parseCommand`。不要把它拼回字符串再分词，否则会丢失空参数和带空格的路径。在 GHCi 等交互入口里，原始文本交给 `parseCommandLine`，由它调用一次 [`Tokenizer.tokenize`](../../packages/token-parser/README.md)。两条路径分别用 `fromArgs` 或 `tokenize` 得到 `[Token]`，共用 `parseTokens`。
 
-`Command` 根据选项决定怎样解释参数。对于 `--text 003 --repeat 003`，消息是保留前导零的 `"003"`，重复次数是整数 `3`。选项名、默认值和互斥规则都由本模块决定。
+`Command` 根据选项决定怎样解释参数。对于 `--text 003 --repeat 003`，消息是保留前导零的 `"003"`，重复次数是整数 `3`。`Command.Syntax` 保留每一次选项，`Command.Semantics` 检查重复与冲突并补默认值。
 
 ## 写满一张图片
 

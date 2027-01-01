@@ -8,10 +8,11 @@ import System.Exit (die, exitFailure)
 import TestSupport (Test)
 
 import qualified ParserSpec as Parser
+import qualified TokenSpec
 import qualified TokenizerSpec as Tokenizer
 
 allTests :: [Test]
-allTests = Parser.tests ++ Tokenizer.tests
+allTests = Parser.tests ++ TokenSpec.tests ++ Tokenizer.tests
 
 groups :: [(String, [Test])]
 groups =
@@ -24,6 +25,7 @@ groups =
     , ("--parser-integer", Parser.integerTests)
     , ("--parser-complete", Parser.completeTests)
     , ("--parser", Parser.tests)
+    , ("--tokens", TokenSpec.tests)
     , ("--tokenizer-whitespace", Tokenizer.whitespaceTests)
     , ("--parser-whitespace", Tokenizer.whitespaceTests) -- Original test selector.
     , ("--tokenizer-escaped", Tokenizer.escapedTests)

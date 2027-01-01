@@ -8,6 +8,7 @@ module Parser (
     Parser (..),
     ParseError (..),
     TextParser,
+    TokenParser,
     ArgumentParser,
     parseAll,
 
@@ -24,6 +25,10 @@ module Parser (
     someTill,
 
     -- * Command-line arguments
+    Token (..),
+    fromArgs,
+    tokenInteger,
+    positiveInt,
     integer,
 ) where
 
@@ -38,7 +43,8 @@ import Data.Char (
     isDigit,
  )
 import Data.Functor (void)
-import Parser.Combinator (between, manyTill, someTill)
+import Parser.Combinator (between, ensure, manyTill, someTill)
+import Parser.Token (Token (..), fromArgs)
 
 {- | 'Empty' has no diagnostic. 'Message' carries an explicit diagnostic,
 including the literal text @"empty"@. Combining failures must be associative
@@ -68,11 +74,14 @@ instance Alternative (Either ParseError) where
 -- | On success, return the result and the unconsumed suffix, in that order.
 newtype Parser t a = Parser {runParser :: [t] -> Either ParseError (a, [t])}
 
--- | Each element returned by 'System.Environment.getArgs' is one token.
-type ArgumentParser = Parser String
-
--- | Each character is one token.
+-- | Parse a line of text one character at a time.
 type TextParser = Parser Char
+
+-- | Parse a stream of whole arguments from the tokenizer or 'fromArgs'.
+type TokenParser = Parser Token
+
+-- | Parse a list of strings directly. Kept for callers of 'integer'.
+type ArgumentParser = Parser String
 
 {- | Preserve parser failures and reject any unconsumed tokens.
 
@@ -114,8 +123,8 @@ Right (2,[3,4])
 >>> runParser (satisfy even) [3, 4]
 Left Empty
 -}
-satisfy :: forall t. (t -> Bool) -> Parser t t
-satisfy p = token >>= \x -> x <$ guard (p x)
+satisfy :: (t -> Bool) -> Parser t t
+satisfy p = ensure p token
 
 {- | Consume exactly one matching token and discard its value.
 The earlier @token >>= guard . (== expected)@ makes the same check.
@@ -147,7 +156,22 @@ Right ('b',"abc")
 lookAhead :: Parser t a -> Parser t a
 lookAhead parser = Parser $ \xs -> (xs <$) <$> runParser parser xs
 
-{- | Read one argument. The intended syntax is @-?[0-9]+@ within 'Int' bounds.
+{- | Interpret one 'Token' as a signed decimal 'Int' in the current grammar.
+The same input can be read as text with @lexeme <$> token@. Positivity
+constraints belong to the caller.
+
+>>> parseAll tokenInteger [Token "003"]
+Right 3
+>>> parseAll (lexeme <$> token) [Token "003"]
+Right "003"
+-}
+tokenInteger :: TokenParser Int
+tokenInteger = integerFrom (lexeme <$> token)
+
+positiveInt :: TokenParser Int
+positiveInt = ensure (> 0) tokenInteger
+
+{- | Read one string. The intended syntax is @-?[0-9]+@ within 'Int' bounds.
 Command-specific checks such as a positive repetition count belong to the caller.
 
 Only 'token' consumes input. The result of @stringToInt@ selects the
@@ -164,14 +188,18 @@ Right (42,["--fill"])
 >>> runParser integer ["abc", "--fill"]
 Left Empty
 
-The bind in this definition specializes to these types.
+For 'integer', the bind inside @integerFrom@ specializes to these types.
 
 > token :: Parser String String
 > (>>=) :: Parser String String -> (String -> Parser String Int) -> Parser String Int
 > maybe empty pure . stringToInt :: String -> Parser String Int
 -}
 integer :: ArgumentParser Int
-integer = token >>= (maybe empty pure . stringToInt)
+integer = integerFrom token
+
+-- Keep both input representations on the same bounded decimal conversion.
+integerFrom :: Parser t String -> Parser t Int
+integerFrom readText = readText >>= (maybe empty pure . stringToInt)
 
 -- | Transform the parsed value while retaining its suffix.
 instance Functor (Parser t) where
