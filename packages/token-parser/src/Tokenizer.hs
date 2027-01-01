@@ -3,11 +3,33 @@ individual arguments can pass them directly to 'Parser.parseAll'.
 -}
 module Tokenizer (
     escaped,
+    whitespace,
+    singleQuoted,
+    doubleQuoted,
+    manyTill,
+    fragment,
     argument,
     tokenize,
 ) where
 
-import Parser
+import Control.Applicative (Alternative (many, (<|>)))
+import Control.Monad (void)
+import Data.Char (isSpace)
+import Parser (
+    ParseError,
+    TextParser,
+    eof,
+    literal,
+    lookAhead,
+    manyTill,
+    parseAll,
+    satisfy,
+    someTill,
+    token,
+ )
+
+plainChar :: TextParser Char
+plainChar = satisfy (\c -> (not . isSpace) c && c /= '\\' && c /= '\'' && c /= '\"')
 
 {- | Read a backslash and exactly one following character, returning that
 character unchanged. Fail if the input does not start with a backslash.
@@ -23,7 +45,22 @@ Right (' ',"next")
 Right ('n',"!")
 -}
 escaped :: TextParser Char
-escaped = error "TODO: Tokenizer.escaped"
+escaped = literal '\\' *> token
+
+whitespace :: TextParser Char
+whitespace = satisfy isSpace
+
+singleQuotedChar :: TextParser Char
+singleQuotedChar = satisfy (/= '\'')
+
+doubleQuotedChar :: TextParser Char
+doubleQuotedChar = escaped <|> satisfy (liftA2 (&&) (/= '\"') (/= '\\'))
+
+singleQuoted :: TextParser String
+singleQuoted = literal '\'' *> manyTill singleQuotedChar (literal '\'')
+
+doubleQuoted :: TextParser String
+doubleQuoted = literal '\"' *> manyTill doubleQuotedChar (literal '\"')
 
 {- | Read one argument starting at the first character of a word. Fail
 on empty input or a leading separator. Leave the first unquoted, unescaped
@@ -39,8 +76,20 @@ Right ("pre twopost"," tail")
 >>> runParser argument "'' rest"
 Right (""," rest")
 -}
+fragment :: TextParser String
+fragment = singleQuoted <|> doubleQuoted <|> fmap (: []) plainChar <|> fmap (: []) escaped
+
+argumentEnd :: TextParser ()
+argumentEnd = eof <|> void (lookAhead whitespace)
+
 argument :: TextParser String
-argument = error "TODO: Tokenizer.argument"
+argument = fmap concat $ someTill fragment argumentEnd
+
+spaces :: TextParser ()
+spaces = void $ many whitespace
+
+line :: TextParser [String]
+line = spaces *> many (argument <* spaces) <* eof
 
 {- | Split a complete line. Outside quotes, 'Data.Char.isSpace' separates
 words. Backslash quotes one character outside single quotes. Everything
@@ -56,4 +105,4 @@ Right ["demo","--text","two words","--count","3"]
 Right []
 -}
 tokenize :: String -> Either ParseError [String]
-tokenize _input = error "TODO: Tokenizer.tokenize"
+tokenize = parseAll line

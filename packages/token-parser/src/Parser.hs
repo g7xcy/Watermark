@@ -10,7 +10,10 @@ module Parser (
     TextParser,
     token,
     satisfy,
-    whitespace,
+    between,
+    someTill,
+    manyTill,
+    lookAhead,
     literal,
     eof,
     integer,
@@ -26,8 +29,8 @@ import Control.Monad (
 import Data.Char (
     digitToInt,
     isDigit,
-    isSpace,
  )
+import Data.Function (fix)
 import Data.Functor (void)
 
 {- | 'Empty' has no diagnostic. 'Message' carries an explicit diagnostic,
@@ -86,14 +89,17 @@ Left Empty
 satisfy :: forall t. (t -> Bool) -> Parser t t
 satisfy p = token >>= \x -> x <$ guard (p x)
 
-{- | Return one character accepted by 'isSpace', including Unicode spaces.
-The caller decides whether to treat it as a separator or as part of a word.
+between :: (Applicative f) => f open -> f close -> f a -> f a
+between open close a = open *> a <* close
 
->>> runParser whitespace "\t  next"
-Right ('\t',"  next")
--}
-whitespace :: TextParser Char
-whitespace = satisfy isSpace
+manyTill :: (Alternative f) => f a -> f end -> f [a]
+manyTill p end = ([] <$ end) <|> someTill p end
+
+someTill :: (Alternative f) => f a -> f end -> f [a]
+someTill f end = liftA2 (:) f $ manyTill f end
+
+lookAhead :: Parser t a -> Parser t a
+lookAhead parser = Parser $ \xs -> (xs <$) <$> (runParser parser xs)
 
 {- | Consume exactly one matching token and discard its value.
 The earlier @token >>= guard . (== expected)@ makes the same check.
