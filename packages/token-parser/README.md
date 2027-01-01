@@ -1,6 +1,14 @@
 # token-parser
 
-只依赖 `base` 的 Haskell 库。可在多包项目中使用，也可以把本目录单独取出构建。[Parser](src/Parser.hs) 提供通用的列表解析器。[Tokenizer](src/Tokenizer.hs) 包含三个练习，依次实现 `escaped`、`argument` 和 `tokenize`。
+这个 Haskell 包只依赖 `base`。可以随 Watermark 构建，也可以在独立目录中构建。
+
+| 模块 | 职责 |
+| --- | --- |
+| [Parser](src/Parser.hs) | 运行解析器，匹配指定元素，检查输入边界，解析整数参数 |
+| [Tokenizer](src/Tokenizer.hs) | 将原始命令文本分成参数，处理引号、转义和分隔符 |
+| [Parser.Combinator](src/Parser/Combinator.hs) | 内部模块，定义 `between`、`manyTill` 和 `someTill`，统一从 `Parser` 导入 |
+
+`Tokenizer` 仍然重导出 `manyTill`。预读 `lookAhead` 需要恢复输入，和 `runParser` 一起放在 `Parser` 中。
 
 ## 选择输入入口
 
@@ -12,7 +20,7 @@
 
 `runParser` 在成功时返回值和剩余输入。`parseAll` 要求消耗全部输入。两者都使用 `ParseError`，其中 `Empty` 表示静默失败，`Message` 携带具体原因。
 
-进入 `cabal repl lib:token-parser` 后可以先测试已有的组合子。
+在仓库根目录启动 `cabal repl lib:token-parser` 试试下面的例子。
 
 ```haskell
 import Parser
@@ -23,9 +31,73 @@ parseAll count ["--count", "003"]
 -- Right 3
 parseAll (literal "--text" *> token) ["--text", "003"]
 -- Right "003"
+(tokenize >=> parseAll count) "--count '003'"
+-- Right 3
 ```
 
-完成分词后，`(tokenize >=> parseAll count) "--count '003'"` 也会得到 `Right 3`。分词保留 `"003"` 的拼写，调用方在需要时才将它转成整数。
+分词保留 `"003"` 的拼写，调用方在需要时才将它转成整数。
+
+## 参数文法
+
+下面的 EBNF 描述传给 `tokenize` 的字符。花括号表示整个括号内的序列重复零次或多次。引号表示终结符。反斜杠用字符名表示，避免和 Haskell 字符串字面量的转义混淆。
+
+```ebnf
+line             = spaces, [ argument, { gap, argument }, spaces ], EOF ;
+spaces           = { whitespace } ;
+gap              = whitespace, spaces ;
+argument         = fragment, { fragment } ;
+fragment         = plainChar | escaped | singleQuoted | doubleQuoted ;
+singleQuoted     = "'", { singleQuotedChar }, "'" ;
+doubleQuoted     = '"', { doubleQuotedChar }, '"' ;
+doubleQuotedChar = escaped | doublePlainChar ;
+escaped          = backslash, character ;
+```
+
+| 名称 | 接受的字符 |
+| --- | --- |
+| `whitespace` | 满足 `Data.Char.isSpace` 的一个字符 |
+| `plainChar` | 除空白、单引号、双引号和反斜杠以外的字符 |
+| `singleQuotedChar` | 除单引号以外的字符 |
+| `doublePlainChar` | 除双引号和反斜杠以外的字符 |
+| `backslash` | 反斜杠 U+005C |
+| `character` | 任意一个字符，包括反斜杠本身 |
+| `EOF` | 输入末尾，不消耗字符 |
+
+方括号表示可选。两个参数间的 `gap` 至少包含一个空白。比如 `a"b"c` 只有一个参数 `abc`。如果在文法里写成 `{ argument, spaces }` 又没有限制参数的结束位置，空的 `spaces` 也会允许把它拆成三个参数。
+
+实现中由 `argumentEnd` 保证边界。解析完至少一个片段后，只能在输入末尾或下一个未受保护的空白前停止。`lookAhead` 保留这个分隔符，由 `line` 中的 `spaces` 消费。
+
+四种片段的首字符集合互不相交。比如遇到双引号时，只有 `doubleQuoted` 能继续读取片段内容。即使缺少闭引号，其他分支也只会检查开头，不会反复解析引号内的文本。当前文法的分词时间随输入长度线性增长。
+
+```haskell
+tokenize "a\"b\"c"
+-- Right ["abc"]
+tokenize "  abc' de'\"f\"  ''  "
+-- Right ["abc def",""]
+tokenize "   "
+-- Right []
+```
+
+单独的 `''` 消耗两个引号并产生一个空参数。只有空白的输入没有参数。重复的每一轮都必须能推进输入，因此可以重复 `argument <* spaces`，不要重复可能在原地成功的 `spaces`。
+
+## 终止条件与回溯
+
+| 组合子 | 在本包的 `Parser` 实例上的行为 |
+| --- | --- |
+| `lookAhead p` | 成功时保留结果和完整输入，失败时保留原始错误 |
+| `manyTill p end` | 先试 `end`。成功时丢弃它的值，保留它的输入消耗。否则读取一个 `p` 再继续 |
+| `someTill p end` | 先读取一次 `p`，然后使用 `manyTill p end` |
+
+`many whitespace` 在遇到非空白时正常停止。引号、参数和整行都有明确的终止条件。例如在双引号内遇到孤立反斜杠时，`many` 可能把失败当作结束，随后匹配闭引号只得到 `Left Empty`。使用 `manyTill` 可以保留转义失败的诊断。
+
+整行使用 `spaces *> manyTill (argument <* spaces) eof`。例如 `ok 'open` 中的第二个参数缺少闭合引号。只有 `eof` 成功才允许结束整行，所以 `tokenize` 会保留该参数的错误。普通的 `many` 在参数失败时可以直接结束，再由 `eof` 拒绝残余输入，原来的错误消息就丢失了。
+
+```haskell
+runParser (manyTill token (literal '!')) "ab!cd"
+-- Right ("ab","cd")
+runParser (manyTill token (lookAhead (literal '!'))) "ab!cd"
+-- Right ("ab","!cd")
+```
 
 ## 从一个元素开始
 
@@ -47,7 +119,7 @@ runParser whitespace "\t  next"
 
 `whitespace` 每次只读一个符合 `Data.Char.isSpace` 的字符，包括换行和全角空格。是否把它作为分隔符，由调用方根据引号和转义决定。
 
-## 练习一 · 读一个转义字符
+## 读一个转义字符
 
 ```haskell
 escaped :: TextParser Char
@@ -66,7 +138,7 @@ runParser escaped "\\ next"
 -- Right (' ',"next")
 ```
 
-## 练习二 · 只读一个参数
+## 只读一个参数
 
 ```haskell
 argument :: TextParser String
@@ -89,9 +161,7 @@ runParser argument "'' rest"
 | `"a\ b"` | `a b` | 双引号内仍然识别转义 |
 | `'a\ b'` | `a\ b` | 单引号内保留反斜杠 |
 
-注意回溯。对于 `word` 后面紧跟一个孤立反斜杠的输入，`escaped` 失败后，`<|>` 会让下一分支重新看到该反斜杠。普通字符分支不能把它当作普通文本接受，`argument` 也不能只返回成功的前缀 `word`。
-
-## 练习三 · 读完整行
+## 读完整行
 
 ```haskell
 tokenize :: String -> Either ParseError [String]
@@ -111,14 +181,23 @@ tokenize :: String -> Either ParseError [String]
 
 ## 构建和测试
 
+在仓库根目录执行下面的命令。
+
 ```sh
 cabal build lib:token-parser
-cabal test token-parser-test --test-options=--parser --test-show-details=direct
-cabal test token-parser-test --test-options=--tokenizer-escaped --test-show-details=direct
-cabal test token-parser-test --test-options=--tokenizer-argument --test-show-details=direct
+cabal test token-parser-test --test-show-details=direct
+cabal test token-parser-test --test-options=--parser-combinators --test-show-details=direct
 cabal test token-parser-test --test-options=--tokenizer-line --test-show-details=direct
 ```
 
-[ParserSpec](test/ParserSpec.hs) 的 `--parser` 共 41 项。可用 `--parser-satisfy` 和 `--parser-whitespace` 单独运行 4 项谓词测试和 3 项空白测试。其余分组为 `--parser-core`、`--parser-instances`、`--parser-errors`、`--parser-choice`、`--parser-integer`、`--parser-complete`。
+不传选项或传 `--all` 时运行全部测试。每次只选一组，完整分组见[测试入口](test/Main.hs)。
 
-[TokenizerSpec](test/TokenizerSpec.hs) 的 `--tokenizer` 包含 6 项转义测试、8 项参数测试和 7 项整行测试。每组都可单独运行，未实现的函数会报告 `TODO`。`cabal test token-parser-test` 默认运行全部 62 项，也可以显式指定 `--test-options=--all`。
+| 测试模块 | 选项 | 范围 |
+| --- | --- | --- |
+| [ParserSpec](test/ParserSpec.hs) | `--parser` | 基础操作、实例、错误、组合子、整数与完整输入 |
+| ParserSpec | `--parser-combinators` | 定界、预读、终止符优先级、部分匹配回溯与首项匹配 |
+| [TokenizerSpec](test/TokenizerSpec.hs) | `--tokenizer-whitespace` | 消费一个空白字符，兼容旧选项 `--parser-whitespace` |
+| TokenizerSpec | `--tokenizer-escaped` | 一次转义、保留后缀与孤立反斜杠 |
+| TokenizerSpec | `--tokenizer-argument` | 片段拼接、空参数、边界与错误诊断 |
+| TokenizerSpec | `--tokenizer-line` | 空白、整行失败与后续参数解析 |
+| TokenizerSpec | `--tokenizer` | 上述四组分词测试 |

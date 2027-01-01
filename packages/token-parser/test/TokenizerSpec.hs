@@ -1,9 +1,15 @@
-module TokenizerSpec (escapedTests, argumentTests, lineTests, tests) where
+module TokenizerSpec (
+    whitespaceTests,
+    escapedTests,
+    argumentTests,
+    lineTests,
+    tests,
+) where
 
 import Control.Monad (forM_, (>=>))
-import Parser (ParseError (..), integer, literal, parseAll, runParser)
+import Parser (ParseError (..), integer, literal, parseAll, runParser, token)
 import TestSupport (Test, expect)
-import Tokenizer (argument, escaped, tokenize)
+import Tokenizer (argument, escaped, tokenize, whitespace)
 
 reject :: (Show a) => Either ParseError a -> IO ()
 reject (Left _) = pure ()
@@ -12,6 +18,26 @@ reject (Right x) = fail ("unexpected success " ++ show x)
 diagnostic :: (Show a) => Either ParseError a -> IO ()
 diagnostic (Left (Message (_ : _))) = pure ()
 diagnostic result = fail ("expected a nonempty error message, got " ++ show result)
+
+whitespaceTests :: [Test]
+whitespaceTests =
+    [
+        ( "whitespace / consume just one ASCII separator, including line breaks"
+        , forM_ " \t\n\r\v\f" $ \c ->
+            expect (Right (c, " next")) $ runParser whitespace (c : " next")
+        )
+    ,
+        ( "whitespace / preserve nonbreaking and ideographic spaces"
+        , forM_ ['\x00a0', '\x3000'] $ \c ->
+            expect (Right (c, "word")) $ runParser whitespace (c : "word")
+        )
+    ,
+        ( "whitespace / reject other characters and empty input"
+        , do
+            forM_ ["a ", "\\ ", "\x200b"] $ expect (Left Empty) . runParser whitespace
+            expect (runParser token "") $ runParser whitespace ""
+        )
+    ]
 
 escapedTests :: [Test]
 escapedTests =
@@ -90,6 +116,13 @@ argumentTests =
             diagnostic $ runParser argument "a\"b"
             diagnostic $ runParser argument "word\\"
         )
+    ,
+        ( "argument / keep the diagnostic for a dangling escape inside double quotes"
+        , do
+            diagnostic $ runParser argument "\"tail\\"
+            diagnostic $ runParser argument "pre\"tail\\"
+            expect (Right ("tail\\", " end")) $ runParser argument "\"tail\\\\\" end"
+        )
     ]
 
 lineTests :: [Test]
@@ -133,7 +166,21 @@ lineTests =
             reject $ count "--count 3 extra"
             reject $ count "--count 3x"
         )
+    ,
+        ( "tokenize / separate words only at unquoted, unescaped whitespace"
+        , expect (Right ["abc", "", "a b", ""]) $
+            tokenize "\ta'b'\"c\"\x3000''  a\\ b  \"\"\r\n"
+        )
+    ,
+        ( "tokenize / preserve an argument's diagnostic with or without earlier words"
+        , forM_ ["'open", "pre\"open", "tail\\", "\"tail\\"] $ \bad ->
+            case runParser argument bad of
+                Left err@(Message (_ : _)) -> do
+                    expect (Left err) $ tokenize bad
+                    expect (Left err) $ tokenize ("ok ''  " ++ bad)
+                result -> fail ("expected an argument diagnostic, got " ++ show result)
+        )
     ]
 
 tests :: [Test]
-tests = escapedTests ++ argumentTests ++ lineTests
+tests = whitespaceTests ++ escapedTests ++ argumentTests ++ lineTests

@@ -17,13 +17,15 @@ groups :: [(String, [Test])]
 groups =
     [ ("--parser-core", Parser.coreTests)
     , ("--parser-satisfy", Parser.satisfyTests)
-    , ("--parser-whitespace", Parser.whitespaceTests)
     , ("--parser-instances", Parser.instanceTests)
     , ("--parser-errors", Parser.errorTests)
     , ("--parser-choice", Parser.choiceTests)
+    , ("--parser-combinators", Parser.combinatorTests)
     , ("--parser-integer", Parser.integerTests)
     , ("--parser-complete", Parser.completeTests)
     , ("--parser", Parser.tests)
+    , ("--tokenizer-whitespace", Tokenizer.whitespaceTests)
+    , ("--parser-whitespace", Tokenizer.whitespaceTests) -- Original test selector.
     , ("--tokenizer-escaped", Tokenizer.escapedTests)
     , ("--tokenizer-argument", Tokenizer.argumentTests)
     , ("--tokenizer-line", Tokenizer.lineTests)

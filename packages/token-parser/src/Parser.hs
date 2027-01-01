@@ -4,20 +4,27 @@
 
 -- | A pure parser over a list of tokens. A failure may carry a diagnostic.
 module Parser (
-    ParseError (..),
+    -- * Types and runners
     Parser (..),
-    ArgumentParser,
+    ParseError (..),
     TextParser,
+    ArgumentParser,
+    parseAll,
+
+    -- * Reading tokens
     token,
     satisfy,
-    between,
-    someTill,
-    manyTill,
-    lookAhead,
     literal,
     eof,
+    lookAhead,
+
+    -- * Combining parsers
+    between,
+    manyTill,
+    someTill,
+
+    -- * Command-line arguments
     integer,
-    parseAll,
 ) where
 
 import Control.Applicative (Alternative (..))
@@ -30,8 +37,8 @@ import Data.Char (
     digitToInt,
     isDigit,
  )
-import Data.Function (fix)
 import Data.Functor (void)
+import Parser.Combinator (between, manyTill, someTill)
 
 {- | 'Empty' has no diagnostic. 'Message' carries an explicit diagnostic,
 including the literal text @"empty"@. Combining failures must be associative
@@ -67,6 +74,27 @@ type ArgumentParser = Parser String
 -- | Each character is one token.
 type TextParser = Parser Char
 
+{- | Preserve parser failures and reject any unconsumed tokens.
+
+The original implementation checked the remaining input inside 'Either'.
+
+> parseAll parser input =
+>     runParser parser input >>= \(x, xs) ->
+>         if null xs then pure x else empty
+
+Here @f@ is the continuation passed to @(>>=)@.
+
+> runParser parser input :: Either ParseError (a, [t])
+> f :: (a, [t]) -> Either ParseError a
+> runParser parser input >>= f :: Either ParseError a
+
+The current implementation delegates the same check to 'eof'. The parser
+@parser <* eof@ keeps the value @x@ if the suffix is empty. Otherwise
+'eof' fails with @Left Empty@. On success, @fmap fst@ drops the suffix.
+-}
+parseAll :: Parser t a -> [t] -> Either ParseError a
+parseAll parser = fmap fst . runParser (parser <* eof)
+
 -- | Consume and return one token. Fail at end of input.
 token :: Parser t t
 token = Parser f
@@ -89,18 +117,6 @@ Left Empty
 satisfy :: forall t. (t -> Bool) -> Parser t t
 satisfy p = token >>= \x -> x <$ guard (p x)
 
-between :: (Applicative f) => f open -> f close -> f a -> f a
-between open close a = open *> a <* close
-
-manyTill :: (Alternative f) => f a -> f end -> f [a]
-manyTill p end = ([] <$ end) <|> someTill p end
-
-someTill :: (Alternative f) => f a -> f end -> f [a]
-someTill f end = liftA2 (:) f $ manyTill f end
-
-lookAhead :: Parser t a -> Parser t a
-lookAhead parser = Parser $ \xs -> (xs <$) <$> (runParser parser xs)
-
 {- | Consume exactly one matching token and discard its value.
 The earlier @token >>= guard . (== expected)@ makes the same check.
 
@@ -111,14 +127,25 @@ The earlier @token >>= guard . (== expected)@ makes the same check.
 literal :: (Eq t) => t -> Parser t ()
 literal expected = void $ satisfy (== expected)
 
-{- | Succeed only at the end of the input.
-guard :: Bool -> Either ParseError ()
-guard (null xs) :: Either ParseError ()
-(<$) :: Functor f => a -> f b -> f a
-(<$) changes the value in the functor and do nothing
+{- | Succeed at the end of input. Any remaining token gives @Left Empty@.
+
+> guard (null xs) :: Either ParseError ()
+> (<$) :: Functor f => a -> f b -> f a
+
+Replacing a success value with @((), xs)@ preserves a failed guard.
 -}
 eof :: Parser t ()
 eof = Parser $ \xs -> ((), xs) <$ guard (null xs)
+
+{- | Keep the parsed value and restore the original input on success.
+Propagate failures unchanged. A successful lookahead never advances
+the input, so it can test a delimiter but cannot be repeated on its own.
+
+>>> runParser (lookAhead (literal 'a' *> token)) "abc"
+Right ('b',"abc")
+-}
+lookAhead :: Parser t a -> Parser t a
+lookAhead parser = Parser $ \xs -> (xs <$) <$> runParser parser xs
 
 {- | Read one argument. The intended syntax is @-?[0-9]+@ within 'Int' bounds.
 Command-specific checks such as a positive repetition count belong to the caller.
@@ -136,34 +163,15 @@ If the input is empty, 'token' fails before conversion is attempted.
 Right (42,["--fill"])
 >>> runParser integer ["abc", "--fill"]
 Left Empty
--}
 
--- token :: Parser String String
--- (>>=) :: Parser String String -> (String -> Parser String Int) -> Parser String Int
--- f :: String -> Parser String Int
+The bind in this definition specializes to these types.
+
+> token :: Parser String String
+> (>>=) :: Parser String String -> (String -> Parser String Int) -> Parser String Int
+> maybe empty pure . stringToInt :: String -> Parser String Int
+-}
 integer :: ArgumentParser Int
 integer = token >>= (maybe empty pure . stringToInt)
-
-{- | Preserve parser failures and reject any unconsumed tokens.
-
-The original implementation checked the remaining input inside 'Either'.
-
-> parseAll parser input =
->     runParser parser input >>= \(x, xs) ->
->         if null xs then pure x else empty
-
-Here @f@ is the continuation passed to @(>>=)@.
-
-> runParser parser input :: Either ParseError (a, [t])
-> f :: (a, [t]) -> Either ParseError a
-> runParser parser input >>= f :: Either ParseError a
-
-The current implementation delegates the same check to 'eof'. The parser
-@parser <* eof@ keeps the value @x@ if the suffix is empty. Otherwise
-'eof' fails with @Left Empty@. On success, @fmap fst@ drops the suffix.
--}
-parseAll :: Parser t a -> [t] -> Either ParseError a
-parseAll parser = fmap fst . runParser (parser <* eof)
 
 -- | Transform the parsed value while retaining its suffix.
 instance Functor (Parser t) where
@@ -196,14 +204,18 @@ instance Applicative (Parser t) where
                     return (func arg, rest')
 
 {- | Choose the next parser using the first result and continue on its suffix.
-(>=>) :: Monad m => (a -> m b) -> (b -> m c) -> a -> m c
-next :: a -> Parser t b
-runParser . next :: a -> [t] -> Either ParseError (b, [t])
-uncurry (runParser . next) :: (a, [t]) -> Either ParseError (b, [t])
-parser :: Parser t a
-runParser parser :: [t] -> Either ParseError (a, [t])
-[t] => a, Either ParseError => m, (a, [t]) => b, (b, [t]) => c
-parser >>= next = Parser $ (runParser parser) >=> uncurry (runParser . next)
+
+Kleisli composition in @Either ParseError@ gives the same implementation.
+Use 'uncurry' to pass the value and the suffix to the second step.
+
+> (>=>) :: Monad m => (a -> m b) -> (b -> m c) -> a -> m c
+> parser :: Parser t a
+> next :: a -> Parser t b
+> runParser parser :: [t] -> Either ParseError (a, [t])
+> runParser . next :: a -> [t] -> Either ParseError (b, [t])
+> uncurry (runParser . next) :: (a, [t]) -> Either ParseError (b, [t])
+>
+> parser >>= next = Parser $ runParser parser >=> uncurry (runParser . next)
 -}
 instance Monad (Parser t) where
     (>>=) :: Parser t a -> (a -> Parser t b) -> Parser t b

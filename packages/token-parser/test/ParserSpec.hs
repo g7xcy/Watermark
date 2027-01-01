@@ -1,10 +1,10 @@
 module ParserSpec (
     coreTests,
     satisfyTests,
-    whitespaceTests,
     instanceTests,
     errorTests,
     choiceTests,
+    combinatorTests,
     integerTests,
     completeTests,
     tests,
@@ -78,26 +78,6 @@ satisfyTests =
         ( "satisfy / allow the next branch to read the original input"
         , let choose = satisfy (== 'x') <|> token
            in expect (Right ('a', "x")) $ runParser choose "ax"
-        )
-    ]
-
-whitespaceTests :: [Test]
-whitespaceTests =
-    [
-        ( "whitespace / consume just one ASCII separator, including line breaks"
-        , forM_ " \t\n\r\v\f" $ \c ->
-            expect (Right (c, " next")) $ runParser whitespace (c : " next")
-        )
-    ,
-        ( "whitespace / preserve nonbreaking and ideographic spaces"
-        , forM_ ['\x00a0', '\x3000'] $ \c ->
-            expect (Right (c, "word")) $ runParser whitespace (c : "word")
-        )
-    ,
-        ( "whitespace / reject other characters and empty input"
-        , do
-            forM_ ["a ", "\\ ", "\x200b"] $ expect (Left Empty) . runParser whitespace
-            expect (runParser token "") $ runParser whitespace ""
         )
     ]
 
@@ -265,6 +245,57 @@ choiceTests =
         )
     ]
 
+combinatorTests :: [Test]
+combinatorTests =
+    [
+        ( "between / keep the body and require both delimiters"
+        , do
+            let bracketed = between (literal '[') (literal ']') token
+            expect (Right ('x', "tail")) $ runParser bracketed "[x]tail"
+            reject $ runParser bracketed "x]"
+            reject $ runParser bracketed "[x"
+        )
+    ,
+        ( "lookAhead / restore the whole input after a multi-token success"
+        , let p = literal 'a' *> token
+           in expect (Right ('b', "abc")) $ runParser (lookAhead p) "abc"
+        )
+    ,
+        ( "lookAhead / retain the diagnostic from a failure after consuming a token"
+        , let p = token *> (failure "missing value" :: TextParser Char)
+           in expect (Left (Message "missing value")) $ runParser (lookAhead p) "a"
+        )
+    ,
+        ( "manyTill / prefer the end even when the item also matches"
+        , expect (Right ("", "rest")) $ runParser (manyTill token (literal '!')) "!rest"
+        )
+    ,
+        ( "manyTill / backtrack after a partial match of a multi-token end"
+        , let end = literal '*' *> literal '/'
+           in expect (Right ("a*b", "c")) $ runParser (manyTill token end) "a*b*/c"
+        )
+    ,
+        ( "manyTill / leave the separator when the end uses lookAhead"
+        , let word = manyTill token (lookAhead (literal '\t'))
+           in expect (Right ("ab", "\tcd")) $ runParser word "ab\tcd"
+        )
+    ,
+        ( "manyTill / require the end even after a valid prefix"
+        , reject $ runParser (manyTill token (literal '!')) "abc"
+        )
+    ,
+        ( "someTill / require an item before testing the end"
+        , do
+            let word = someTill (satisfy (/= '!')) (literal '!')
+            reject $ runParser word "!tail"
+            expect (Right ("a", "tail")) $ runParser word "a!tail"
+        )
+    ,
+        ( "someTill / keep the first item even if it could match the end"
+        , expect (Right ("!", "tail")) $ runParser (someTill token (literal '!')) "!!tail"
+        )
+    ]
+
 integerTests :: [Test]
 integerTests =
     [
@@ -323,9 +354,9 @@ tests :: [Test]
 tests =
     coreTests
         ++ satisfyTests
-        ++ whitespaceTests
         ++ instanceTests
         ++ errorTests
         ++ choiceTests
+        ++ combinatorTests
         ++ integerTests
         ++ completeTests

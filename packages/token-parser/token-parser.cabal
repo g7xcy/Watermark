@@ -21,6 +21,8 @@ library
     exposed-modules:
         Parser
         Tokenizer
+    other-modules:
+        Parser.Combinator
 
 test-suite token-parser-test
     import:          shared

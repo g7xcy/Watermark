@@ -4,7 +4,7 @@
 
 ## 命令行练习
 
-[`token-parser`](packages/token-parser/README.md) 是独立的本地 Cabal 包。`Parser` 解析已有的参数列表，`Tokenizer` 练习处理交互输入的整行文本。可执行程序和命令测试依赖这个包，图像水印库不依赖它。
+[`token-parser`](packages/token-parser/README.md) 是独立的本地 Cabal 包。`Parser` 解析已有的参数列表，`Tokenizer` 按[参数文法](packages/token-parser/README.md#参数文法)处理交互输入的整行文本。可执行程序和命令测试依赖这个包，图像水印库不依赖它。
 
 [命令接口与计划文件](doc/modules/Main.md)从一张彩色图开始，将成图和恢复所需的参数分开保存。当前练习保留了函数体 TODO，先完成 [参数解析测试](doc/tests/CommandSpec.md)，再逐组接通文件操作和程序入口。完成后可以运行下面三条命令。
 
@@ -111,11 +111,11 @@ JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位�
 
 ```sh
 cabal build all
-cabal test token-parser-test --test-options=--parser
+cabal test token-parser-test --test-show-details=direct
 cabal test all --keep-going --test-options=--all --test-show-details=direct
 ```
 
-默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷、满载和命令行测试。两个包一起验收用上面的 `cabal test all` 命令。原来的 `--parser` 和 `--parser-*` 选项已移到 `token-parser-test`，分词练习用 `--tokenizer`。每个选项单独运行。
+默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷、满载和命令行测试。两个包一起验收用上面的 `cabal test all` 命令。原来的 `--parser` 和 `--parser-*` 选项已移到 `token-parser-test`，分词测试用 `--tokenizer`。每个选项单独运行。
 
 用 `--fill` 检查[满载编解码](doc/tests/Watermark.FillSpec.md)。`--fill-e2e` 在高 36、宽 96 的灰图上演示 `test_message` 的 24 位前缀 `tes` 如何解开平票。
 
