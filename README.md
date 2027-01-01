@@ -2,7 +2,21 @@
 
 一个用 Haskell 编写的图像数字水印实验库。每个完整的亮度块用一个非直流 DCT 系数携带一位。写入返回标记图和 `Plan`，提取时需要该计划与尺寸匹配的图片，无须访问原图。当前版本没有在文件中嵌入长度、参数或身份校验信息。
 
-## 先跑一次往返
+## 命令行练习
+
+[`token-parser`](packages/token-parser/README.md) 是独立的本地 Cabal 包。`Parser` 解析已有的参数列表，`Tokenizer` 练习处理交互输入的整行文本。可执行程序和命令测试依赖这个包，图像水印库不依赖它。
+
+[命令接口与计划文件](doc/modules/Main.md)从一张彩色图开始，将成图和恢复所需的参数分开保存。当前练习保留了函数体 TODO，先完成 [参数解析测试](doc/tests/CommandSpec.md)，再逐组接通文件操作和程序入口。完成后可以运行下面三条命令。
+
+```sh
+cabal run exe:watermark -- embed input.jpg marked.png --text test_message --fill
+cabal run exe:watermark -- extract marked.png
+cabal run exe:watermark -- verify marked.png --text test_message
+```
+
+保留 `marked.png` 和 `marked.png.plan` 即可跨进程读回。`--fill` 使用全部完整块，`--repeat N` 写指定份数，两者互斥。
+
+## 在 GHCi 中先跑一次往返
 
 在仓库根目录启动 `cabal repl lib:watermark`，逐行执行下面的例子。它在内存里构造一张高 19、宽 26 的灰色 RGBA8 图，写入 6 位，再从返回的图像中读取。
 
@@ -48,15 +62,16 @@ result >>= \(marked,p) -> extract p marked
 [Watermark CI](.github/workflows/ci.yml) 在 Ubuntu 上使用 GHC 9.10.3 和 Cabal 3.16.1.0 构建全部组件。运行完整测试：
 
 ```sh
-cabal test watermark-test --test-options=--all --test-show-details=direct
+cabal test all --keep-going --test-options=--all --test-show-details=direct
 ```
 
-新增的[合成图测试](test/Watermark/PipelineSpec.hs)可单独运行。将上面的 `--all` 换成对应选项即可。
+单独运行[合成图测试](test/Watermark/PipelineSpec.hs)时，用 `cabal test watermark-test --test-options=--regression`，将 `--regression` 换成下表中的选项即可。
 
 | 选项 | 检查内容 |
 |---|---|
 | `--regression` | 固定 README 的六位示例，检查超过容量时的错误值 |
-| `--e2e` | 从源 PNG 读取、嵌入、另存、重读、提取并核对像素。Plan 保留在内存中，尚未覆盖 CLI |
+| `--e2e` | 从源 PNG 读取、嵌入、另存、重读、提取并核对像素。Plan 保留在内存中 |
+| `--cli-e2e` | 分别启动写入、提取和校验进程，使用成图和落盘的计划 |
 | `--distortion` | 在无裁切溢出的灰图上亮度平移 ±16 后要求零误码。裁去底部一行后要求报告准确的尺寸不匹配 |
 
 JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位消息。摘要中的 BER 分数为错误位数 / 总位数。压缩前要求零误码，压缩后要求能解码且位数正确，逐档报告误码率，不设鲁棒性合格线。单张灰图的结果不能代表插画。工作流不上传图片。
@@ -90,16 +105,17 @@ JPEG 质量 95、85、70 的测试使用同一张 64×64 合成灰图和 64 位�
 |  | [Data.BlockView](doc/modules/Data.BlockView.md) | 找出右下角残块的实际尺寸 |
 |  | [Data.Cache.Memoizer](doc/modules/Data.Cache.Memoizer.md) | 为一类键复用计算结果 |
 |  | [Data.Cache.Vector](doc/modules/Data.Cache.Vector.md) | 把二维块坐标映射到缓存槽 |
-| 可执行程序 | [Main](doc/modules/Main.md) | 确认可执行程序的当前职责 |
+| 可执行程序 | [Main](doc/modules/Main.md) | 写入、提取和校验 UTF-8 文字，理解配套计划文件 |
 
 ## 构建与验证
 
 ```sh
 cabal build all
-cabal test --test-options=--all --test-show-details=direct
+cabal test token-parser-test --test-options=--parser
+cabal test all --keep-going --test-options=--all --test-show-details=direct
 ```
 
-默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷和满载测试。完整验收使用 `--all`。每个选项单独运行。
+默认测试组未包含所有系数编辑、分块、PNG、冗余编码、载荷、满载和命令行测试。两个包一起验收用上面的 `cabal test all` 命令。原来的 `--parser` 和 `--parser-*` 选项已移到 `token-parser-test`，分词练习用 `--tokenizer`。每个选项单独运行。
 
 用 `--fill` 检查[满载编解码](doc/tests/Watermark.FillSpec.md)。`--fill-e2e` 在高 36、宽 96 的灰图上演示 `test_message` 的 24 位前缀 `tes` 如何解开平票。
 
@@ -113,6 +129,7 @@ cabal test --test-options=--all --test-show-details=direct
 | 模块 | 相关测试选项 | 检查内容 |
 |---|---|---|
 | [Main](doc/tests/Main.md) | `--all` | 选择测试组并检查矩阵基础操作 |
+| [CommandSpec](doc/tests/CommandSpec.md) | `--cli`、`--cli-e2e` | 从参数、布局和计划文件到跨进程恢复 |
 | [AlgebraSpec](doc/tests/AlgebraSpec.md) | `--algebra` | 核对内积的形状和索引 |
 | [AlphaSpec](doc/tests/AlphaSpec.md) | `--alpha` | 检查透明度通道的独立性 |
 | [BlockViewSpec](doc/tests/BlockViewSpec.md) | `--blocks` | 验证边缘块几何与重组 |

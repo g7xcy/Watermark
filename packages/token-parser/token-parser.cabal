@@ -1,0 +1,34 @@
+cabal-version: 3.0
+name:          token-parser
+version:       0.1.0.0
+synopsis:      Combinators for parsing lists of tokens
+description:   Pure parsers over token streams, with argument parsing and tokenization.
+category:      Parsing
+license:       NONE
+author:        Frederica
+maintainer:      72713928+g7xcy@users.noreply.github.com
+build-type:    Simple
+extra-doc-files: README.md
+
+common shared
+    default-language: Haskell2010
+    ghc-options:      -Wall
+    build-depends:    base >=4.20 && <5
+
+library
+    import:          shared
+    hs-source-dirs:  src
+    exposed-modules:
+        Parser
+        Tokenizer
+
+test-suite token-parser-test
+    import:          shared
+    type:            exitcode-stdio-1.0
+    hs-source-dirs:  test
+    main-is:         Main.hs
+    other-modules:
+        ParserSpec
+        TestSupport
+        TokenizerSpec
+    build-depends:   token-parser

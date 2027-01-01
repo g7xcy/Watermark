@@ -6,6 +6,7 @@ import qualified BlockViewSpec
 import qualified CacheSpec
 import qualified CoefficientSpec
 import qualified ColorSpaceSpec
+import qualified CommandSpec as CLI
 import Control.Exception (ErrorCall, SomeException, displayException, evaluate, try)
 import Control.Monad (forM, forM_, unless, when)
 import qualified Data.Matrix as M
@@ -424,17 +425,26 @@ main = do
             , ("--fill-laws", Fill.laws)
             , ("--fill-e2e", Fill.endToEnd)
             , ("--fill", Fill.tests)
+            , ("--cli-args", CLI.argumentTests)
+            , ("--cli-plan", CLI.planTests)
+            , ("--cli-format", CLI.formatTests)
+            , ("--cli-image", CLI.imageTests)
+            , ("--cli-embed", CLI.embedTests)
+            , ("--cli-extract", CLI.extractTests)
+            , ("--cli-verify", CLI.verifyTests)
+            , ("--cli-e2e", CLI.processTests)
+            , ("--cli", CLI.tests)
             , ("--wm-block", WB.tests)
             , ("--wm-png", WP.tests)
             , ("--watermark", watermark)
             , ("--regression", Pipeline.regression)
             , ("--e2e", Pipeline.endToEnd)
             , ("--distortion", Pipeline.distortion)
-            , ("--all", previous ++ AlgebraSpec.tests ++ watermark ++ Pipeline.regression ++ Pipeline.endToEnd ++ Pipeline.distortion)
+            , ("--all", previous ++ AlgebraSpec.tests ++ watermark ++ Pipeline.regression ++ Pipeline.endToEnd ++ Pipeline.distortion ++ CLI.tests)
             ] ++ exercises
     tests <- case args of
         [] -> do
-            putStrLn "Use --test-options=--all to include coefficient editing, block, PNG, redundancy, payload and fill exercises."
+            putStrLn "Use --test-options=--all to include coefficient editing, block, PNG, redundancy, payload, fill and CLI exercises."
             pure completed
         ["--baseline"] -> pure baseline
         ["--next"] -> pure next
