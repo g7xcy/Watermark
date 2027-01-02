@@ -70,7 +70,7 @@ jobs:
 
       - name: Run tests
         run: |
-          cabal test watermark-test \
+          cabal test all --keep-going \
             --test-options=--all \
             --test-show-details=direct
   format:
@@ -105,7 +105,7 @@ jobs:
         run: fourmolu --version
 
       - name: Check formatting
-        run: fourmolu --mode check src app
+        run: fourmolu --mode check src app packages/token-parser/src
 
   lint:
     name: HLint
@@ -126,4 +126,4 @@ jobs:
       - name: Run HLint
         run: |
           hlint --version
-          hlint src app
+          hlint src app packages/token-parser/src

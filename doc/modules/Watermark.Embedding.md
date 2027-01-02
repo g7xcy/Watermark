@@ -23,7 +23,7 @@ result >>= \(out,p) -> extract p out
 
 ## 使用时要留意什么
 
-只修改亮度平面中前若干个完整块，按块行优先编号。空消息直接返回原图。提取端先检查图像形状，尺寸错误得到 `ShapeMismatch`。其余失败包括 `GridError`、`RejectedBlock` 和 `ChannelMismatch`。保存 PNG 时需要另外保留计划，目前没有内嵌头、认证或纠错。
+只修改亮度平面中前若干个完整块，按块行优先编号。空消息直接返回原图。提取端先检查图像形状，尺寸错误得到 `ShapeMismatch`。其余失败包括 `GridError`、`RejectedBlock` 和 `ChannelMismatch`。保存 PNG 时需要另外保留计划。[命令行练习](Main.md)约定了计划文件格式，重复编码与表决由上层处理。图像中没有内嵌头或身份认证信息。
 
 ## 延伸阅读
 
