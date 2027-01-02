@@ -79,7 +79,7 @@ Right ("pre twopost"," tail")
 Right (""," rest")
 -}
 argument :: TextParser String
-argument = fmap concat $ someTill fragment argumentEnd
+argument = concat <$> someTill fragment argumentEnd
 
 -- The surrounding line consumes the separator after the word.
 argumentEnd :: TextParser ()

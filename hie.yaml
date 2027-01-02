@@ -1,0 +1,17 @@
+cradle:
+  cabal:
+    - path: "./src"
+      component: "lib:watermark"
+
+    - path: "./app"
+      component: "exe:watermark"
+
+    - path: "./test"
+      component: "test:watermark-test"
+
+    - path: "./packages/token-parser/src"
+      component: "lib:token-parser"
+
+    - path: "./packages/token-parser/test"
+      component: "test:token-parser-test"
+

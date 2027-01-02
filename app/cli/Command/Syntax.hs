@@ -27,7 +27,8 @@ module Command.Syntax (
 ) where
 
 import Command.Types
-import Control.Applicative ((<|>))
+import Control.Applicative (Alternative (some), optional, (<|>))
+import Data.List (isSuffixOf)
 import Data.Text (Text, pack)
 import Parser (
     Token (Token, lexeme),
@@ -64,7 +65,7 @@ at the boundary to reject any suffix. Keep repeated and conflicting options
 for the semantic pass. Do not insert a default plan or mode here.
 -}
 commandParser :: TokenParser Invocation
-commandParser = error "TODO: Command.Syntax.commandParser"
+commandParser = helpParser <|> embedParser <|> extractParser <|> verifyParser
 
 -- | Match the single flag @--help@.
 helpParser :: TokenParser Invocation
@@ -74,15 +75,25 @@ helpParser = HelpForm <$ literal (Token "--help")
 more embedding options. Keep every option in order.
 -}
 embedParser :: TokenParser Invocation
-embedParser = error "TODO: Command.Syntax.embedParser"
+embedParser =
+    literal (Token "embed")
+        *> (EmbedForm <$> nonEmptyArgument)
+        <*> pngPath
+        <*> some embedOptionParser
 
 -- | Match @extract@ and a nonempty path, optionally followed by one plan.
 extractParser :: TokenParser Invocation
-extractParser = error "TODO: Command.Syntax.extractParser"
+extractParser =
+    literal (Token "extract")
+        *> (ExtractForm <$> nonEmptyArgument)
+        <*> optional planArgument
 
 -- | Match @verify@, a nonempty path and one or more verification options.
 verifyParser :: TokenParser Invocation
-verifyParser = error "TODO: Command.Syntax.verifyParser"
+verifyParser =
+    literal (Token "verify")
+        *> (VerifyForm <$> nonEmptyArgument)
+        <*> some verifyOptionParser
 
 -- | Parse one text, plan or mode option, leaving the suffix untouched.
 embedOptionParser :: TokenParser Option
@@ -98,9 +109,12 @@ looks like a flag. Preserve leading zeros and all whitespace.
 textOptionParser :: TokenParser Option
 textOptionParser = literal (Token "--text") *> (TextOption . pack <$> nonEmptyArgument)
 
+planArgument :: TokenParser FilePath
+planArgument = literal (Token "--plan") *> nonEmptyArgument
+
 -- | Consume @--plan@ and one nonempty path.
 planOptionParser :: TokenParser Option
-planOptionParser = literal (Token "--plan") *> (PlanOption <$> nonEmptyArgument)
+planOptionParser = PlanOption <$> planArgument
 
 {- | Consume @--fill@ alone or @--repeat@ with one positive decimal
 'Int'. Accept leading zeros. Reject signs, overflow and trailing junk.
@@ -109,3 +123,6 @@ modeOptionParser :: TokenParser Option
 modeOptionParser =
     ModeOption Fill <$ literal (Token "--fill")
         <|> literal (Token "--repeat") *> (ModeOption . Repeat <$> positiveInt)
+
+pngPath :: TokenParser FilePath
+pngPath = lexeme <$> satisfy (isSuffixOf ".png" . lexeme)
